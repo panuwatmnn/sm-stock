@@ -1,5 +1,5 @@
 name: Publish web app
-on: { push: { branches: [main], paths: ["web/**"] }, workflow_dispatch: {} }
+on: { push: { branches: [main], paths: ["web/**", ".github/workflows/**"] }, workflow_dispatch: {} }
 permissions: { contents: read, pages: write, id-token: write }
 jobs:
   deploy:
@@ -7,6 +7,10 @@ jobs:
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
+      # A browser keeps files for a while: with the version in the address, a new page never runs with old code.
+      - run: |
+          sed -i -E "s#(src|href)=\"(style\.css|config\.js|store\.js|app\.js)\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" web/index.html
+          test "$(grep -o "?v=${GITHUB_SHA::8}" web/index.html | wc -l)" = 4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }
