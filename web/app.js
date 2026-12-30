@@ -237,6 +237,7 @@ $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; cal
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
 // Company logo and name in the bar: only where config.js gives them (the public code carries neither).
 if (window.CONFIG.COMPANY) { $('company').textContent = window.CONFIG.COMPANY; $('company').hidden = false; document.documentElement.classList.add('named'); }
+if (window.CONFIG.DESIGNER) { $('credit').innerHTML = `${two('Designed by', 'ออกแบบโดย', 'ဒီဇိုင်းရေးဆွဲသူ')}<b>${esc(window.CONFIG.DESIGNER)}</b>`; $('credit').hidden = false; }
 if (window.CONFIG.LOGO) { $('logo').onload = () => { $('logo').hidden = false; }; $('logo').src = window.CONFIG.LOGO; }
 // Day / night: follows the device until someone picks; the pick is kept on this device.
 const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (document.documentElement.dataset.theme || (device.matches ? 'dark' : 'light')) === 'dark';

@@ -83,3 +83,4 @@ label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";d
 #theme{border:0;background:none;width:46px;padding:0;margin-right:-12px;flex:none}#theme svg{width:24px;height:24px}#theme .sun,#theme.night .moon{display:none}#theme.night .sun{display:block}
 #logo{height:42px;width:auto;flex:none;background:#fff;border-radius:6px;padding:2px}
 .named{--bar:70px}#company{display:block;font-size:12px;line-height:1.4;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:400px){header{gap:6px}#company{font-size:11px}h1 .th,h1 .my{font-size:11px}}
+#credit{margin:auto 0 0;padding:20px 12px 0;font-size:13px;line-height:1.5;color:var(--mute)}#credit .th,#credit .my{display:inline;font-size:12px}#credit .th::before,#credit .my::before{content:" · "}#credit b{display:block;font-size:15px;color:var(--ink)}
