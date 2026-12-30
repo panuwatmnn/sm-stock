@@ -12,7 +12,7 @@ const MSG = {
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
 };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : ['Connection failed. Try again', 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'ချိတ်ဆက်၍ မရပါ။ ထပ်ကြိုးစားပါ']; };
-let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, cat = '', view = 'scan', armed;
+let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], cat = '', view = 'scan', armed;
 
 let tt; const toast = s => { const t = $('toast'); t.innerHTML = say(s); t.popover = 'manual'; t.hidePopover?.(); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
 const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
@@ -67,7 +67,7 @@ function drawItems() {                              // the dashboard: totals, to
   const has = fmt(items.filter(i => i.balance > 0).length), of = fmt(items.length); $('t-all').textContent = `${fmt(total(items))} pcs.`; $('t-more').innerHTML = two(`${has} of ${of} products in stock`, `มีของ ${has} จาก ${of} สินค้า`, `ပစ္စည်း ${of} မျိုးအနက် ${has} မျိုး လက်ကျန်ရှိ`);
   $('cats').innerHTML = ['', ...names].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : 'All<i class="th">ทั้งหมด</i><i class="my" lang="my">အားလုံး</i>'}<small>${fmt(total(c ? items.filter(i => i.category === c) : items))}</small></button>`).join('');
   choices();
-  const l = items.filter(match($('q').value)).filter(i => inCat(i) && isCust(i) && isSize(i) && (!$('instock').checked || i.balance > 0)).sort((a, b) => b.balance - a.balance), max = Math.max(1, ...l.map(i => i.balance));
+  const l = items.filter(match($('q').value)).filter(i => inCat(i) && isCust(i) && isSize(i) && (!$('instock').checked || i.balance > 0)).sort((a, b) => b.balance - a.balance), max = Math.max(1, ...l.map(i => i.balance)); shown = l;
   $('sum').innerHTML = two(`${fmt(l.length)} products, total ${fmt(total(l))} pcs.`, `${fmt(l.length)} รายการ รวม ${fmt(total(l))} ชิ้น`, `${fmt(l.length)} မျိုး၊ စုစုပေါင်း ${fmt(total(l))} ခု`);
   $('items').innerHTML = l.map(i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc([i.customer, i.sku].filter(Boolean).join(' · '))}</small></span><span class="w">${esc(i.sku)}</span><span class="w">${esc(i.type_size)}</span><span class="w">${esc(i.customer)}</span><span class="n">${fmt(i.balance)}<small>${pallets(i) || (i.balance ? 'pcs.' : flat('Empty', 'หมด', 'ကုန်'))}</small></span><i class="bar" aria-hidden="true"><i style="width:${i.balance / max * 100}%"></i></i></button></li>`).join('') || none;
 }
@@ -187,7 +187,6 @@ async function save(filename, blob) {
   if (downloads) { try { await downloads.save({ filename, data: blob }); } catch (e) { if (e.code !== 'declined') toast(['Cannot save the file here. Open in a browser', 'บันทึกไฟล์ไม่ได้ในหน้านี้ ลองเปิดในเบราว์เซอร์', 'ဤနေရာတွင် ဖိုင်သိမ်း၍ မရပါ။ ဘရောက်ဇာတွင် ဖွင့်ပါ']); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999);
 }
-const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
 const labelItems = () => items.filter(match($('lq').value)).filter(i => !$('lstock').checked || i.balance > 0);
 function drawLabels() { const l = labelItems(); $('pdf').innerHTML = two('Create PDF', `สร้างป้าย ${fmt(l.length)} รายการ`, 'PDF ထုတ်ရန်'); $('pdf').disabled = !l.length; $('lprev').innerHTML = l.map(line).join('') || none; }
 function pdf() {
@@ -272,7 +271,36 @@ device.addEventListener('change', drawTheme); drawTheme();
 $('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
-$('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'approved_by', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
+// Excel files: what is on the page now, all transactions, or one product's stock card. The library loads on first use.
+let excel; const loadExcel = () => excel ??= new Promise((yes, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload = () => yes(window.ExcelJS); s.onerror = () => { excel = null; s.remove(); no(Error('EXCEL')); }; document.head.append(s); });
+const day = d => new Date(d + 'T00:00:00Z');
+const COL = {
+  date: [['Date', 'วันที่', 'ရက်စွဲ'], 12, 'dd/mm/yyyy'], product: [['Product', 'สินค้า', 'ကုန်ပစ္စည်း'], 38], sku: [['Code', 'รหัส', 'ကုဒ်'], 20], size: [['Size', 'ขนาด', 'အရွယ်အစား'], 24], customer: [['Customer', 'ลูกค้า', 'ဖောက်သည်'], 20], group: [['Group', 'กลุ่ม', 'အုပ်စု'], 13],
+  pack: [['Pcs. per pallet', 'ชิ้นต่อพาเลท', 'ပါလက်တစ်ခုလျှင် (ခု)'], 19, '#,##0'], pallets: [['Full pallets', 'พาเลทเต็ม', 'ပါလက် အပြည့်'], 15, '#,##0'], loose: [['Loose (pcs.)', 'เศษ (ชิ้น)', 'အပို (ခု)'], 12, '#,##0'], balance: [['Balance (pcs.)', 'คงเหลือ (ชิ้น)', 'လက်ကျန် (ခု)'], 15, '#,##0', 1],
+  in: [['In', 'รับ', 'အဝင်'], 12, '#,##0', 1], out: [['Out', 'จ่าย', 'အထွက်'], 12, '#,##0', 1], after: [['Balance', 'คงเหลือ', 'လက်ကျန်'], 13, '#,##0'], doc: [['Document No.', 'เลขที่เอกสาร', 'စာရွက်စာတမ်း အမှတ်'], 18], lot: [['Lot No.', 'เลข Lot', 'Lot အမှတ်'], 12],
+  car: [['Vehicle No.', 'ทะเบียนรถ', 'ယာဉ်အမှတ်'], 14], shift: [['Shift', 'กะ', 'အဆိုင်း'], 14], approved: [['Approved by', 'ผู้อนุมัติ', 'ခွင့်ပြုသူ'], 18], note: [['Remark', 'หมายเหตุ', 'မှတ်ချက်'], 28], by: [['Recorded by', 'ผู้บันทึก', 'မှတ်တမ်းတင်သူ'], 16],
+};
+const moveRow = (m, i = {}) => ({ date: day(m.move_date), product: i.description, sku: m.sku, customer: i.customer, in: m.dir === 'IN' ? +m.qty : null, out: m.dir === 'OUT' ? +m.qty : null, after: +m.balance_after, doc: m.doc_no, lot: m.lot, car: m.car_no, shift: m.shift, approved: m.approved_by, note: [m.reverses && 'Reversal', m.note].filter(Boolean).join(' · '), by: m.by_name || (m.source === 'app' ? '' : 'Excel') });
+async function book(file, title, sub, keys, rows) {
+  const X = await loadExcel(), wb = new X.Workbook(), ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 5 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '5:5', margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
+  const now = new Date(), font = { name: 'Tahoma', size: 10 }, line = { style: 'thin', color: { argb: 'FFD5DBE1' } }, last = 5 + rows.length, end = ws.getColumn(keys.length).letter;
+  ws.columns = keys.map(k => ({ key: k, width: COL[k][1] }));
+  [[CONFIG.COMPANY || '', 11], [title, 16], [[sub, `As of ${today().split('-').reverse().join('/')} ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`].filter(Boolean).join(' · '), 10]].forEach(([t, size], n) => { const c = ws.getCell(n + 1, 1); c.value = t; c.font = { ...font, size, bold: n < 2 }; });
+  const sums = keys.filter(k => COL[k][3]); if (rows.length && sums.length) { const r = ws.getRow(4); keys.forEach((k, n) => { if (COL[k][3]) { const L = ws.getColumn(n + 1).letter, c = r.getCell(n + 1); c.value = { formula: `SUBTOTAL(109,${L}6:${L}${last})`, result: rows.reduce((a, x) => a + (x[k] || 0), 0) }; c.numFmt = '#,##0'; c.font = { ...font, bold: true }; } }); const n = keys.findIndex(k => COL[k][3]); if (n) { r.getCell(n).value = 'Total'; r.getCell(n).font = { ...font, bold: true }; r.getCell(n).alignment = { horizontal: 'right' }; } }
+  const head = ws.getRow(5); head.height = 52; keys.forEach((k, n) => { const c = head.getCell(n + 1); c.value = COL[k][0].join('\n'); c.font = { ...font, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D2D3E' } }; c.alignment = { wrapText: true, vertical: 'middle', horizontal: COL[k][2]?.startsWith('#') ? 'right' : 'left' }; });
+  for (const x of rows) { const r = ws.addRow(keys.map(k => x[k] === '' || x[k] == null ? null : x[k])); keys.forEach((k, n) => { const c = r.getCell(n + 1); c.font = font; c.border = { bottom: line }; if (COL[k][2]) c.numFmt = COL[k][2]; if (k === 'date') c.alignment = { horizontal: 'left' }; }); }
+  ws.autoFilter = `A5:${end}${last}`;
+  await save(`${file}-${today()}.xlsx`, new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
+const EXPORT = {
+  items() {
+    const f = [cat, $('cust').value, $('size').value && $('size').selectedOptions[0].textContent, $('q').value.trim() && `"${$('q').value.trim()}"`, $('instock').checked && 'In stock only'].filter(Boolean).join(' · ');
+    return book('Finished-Goods-Inventory', 'Finished Goods Inventory', f, ['product', 'sku', 'size', 'customer', 'group', 'pack', 'pallets', 'loose', 'balance'], shown.map(i => { const p = i.pack_size > 0 ? +i.pack_size : 0, n = p ? Math.floor(i.balance / p) : null; return { product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, group: i.category, pack: p || null, pallets: n, loose: p ? i.balance - n * p : null, balance: +i.balance }; }));
+  },
+  async log() { const by = Object.fromEntries(items.map(i => [i.sku, i])), l = await store.every(); return book('Transaction-History', 'Transaction History', '', ['date', 'product', 'sku', 'customer', 'in', 'out', 'after', 'doc', 'lot', 'car', 'shift', 'approved', 'note', 'by'], l.map(m => moveRow(m, by[m.sku]))); },
+  async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'doc', 'lot', 'car', 'shift', 'approved', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
+};
+all('[data-xls]').forEach(b => b.onclick = async () => { b.disabled = true; try { await EXPORT[b.dataset.xls](); } catch (e) { toast(why(e)); } finally { b.disabled = false; } });
 $('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'off' ? 'staff' : r, active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
 $('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
 $('github').onclick = () => store.github().catch(x => toast(why(x)));

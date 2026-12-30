@@ -91,3 +91,4 @@ label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";d
 .pic{width:52px;height:52px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;position:relative}.pic svg{width:28px;height:28px}
 .lane b{font-weight:600}.lane b .th{color:var(--ink);font-size:14px}.lane b .my{color:var(--ink)}.lane p{margin:4px 0 0;font-size:14px;color:var(--mute)}
 @media(min-width:1000px){.lane ol{grid-auto-flow:column;grid-auto-columns:1fr;gap:16px}.lane li{grid-template-columns:1fr;gap:10px;padding:0;align-content:start}.lane li:not(:last-child)::before{left:52px;right:-16px;top:25px;bottom:auto;border:0;border-top:2px solid var(--c)}.lane.FIX ol{grid-auto-columns:calc((100% - 64px)/5)}#flow>button{justify-self:start;padding-inline:32px}}
+#card-head{align-items:end;margin:24px 0 8px}#card-head h3{margin:0}[data-xls]{flex:none;white-space:nowrap}

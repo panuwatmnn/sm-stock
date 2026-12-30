@@ -20,6 +20,7 @@ class TrialStore {
   async items() { return this.list; }
   async codes() { return this.own.codes; }
   async card(sku) { return [...this.base, ...this.own.moves].filter(m => m.sku === sku).reverse(); }
+  async every(sku) { return [...this.base, ...this.own.moves].filter(m => !sku || m.sku === sku); }
   async recent() { return [...this.base, ...this.own.moves].slice(-300).reverse(); }
   async post(m) {
     const it = this.list.find(i => i.sku === m.sku); let { dir, qty } = m;
@@ -53,6 +54,9 @@ class CloudStore {
   items() { return this.ask(this.db.from('items').select('*').order('sku')); }
   async codes() { return Object.fromEntries((await this.ask(this.db.from('barcodes').select('code,sku'))).map(c => [c.code, c.sku])); }
   card(sku) { return this.ask(this.db.from('moves').select('*').eq('sku', sku).order('seq', { ascending: false }).limit(1000)); }
+  async every(sku) {      // oldest first, all of it: the database answers 1,000 rows at a time
+    const l = []; for (;;) { let q = this.db.from('moves').select('*').order('seq').limit(1000); if (l.length) q = q.gt('seq', l.at(-1).seq); if (sku) q = q.eq('sku', sku); const r = await this.ask(q); l.push(...r); if (r.length < 1000) return l; }
+  }
   recent() { return this.ask(this.db.from('moves').select('*').order('seq', { ascending: false }).limit(300)); }
   post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, p_dir: m.dir ?? null, p_qty: m.qty ?? null, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_reverses: m.reverses || null, ...(m.approved_by && { p_approved: m.approved_by }) })); }
   link(code, sku) { return this.ask(this.db.rpc('link_barcode', { p_code: code, p_sku: sku })); }
