@@ -77,3 +77,5 @@ h1 .th,h1 .my{display:inline;font-size:12px;line-height:1.5}h1 .th::after,#i-bal
 label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";display:block}#i-bal .my{display:inline;font-size:13px}nav h2{flex-wrap:wrap}.btn .th{display:block}.btn .th::before,.btn .th::after{content:none!important}.btn .my{display:block}
 #s-dir .my,#yes .my{font-size:16px}
 .head button{white-space:nowrap;flex:none}label .th::before{content:none}label>span>.th,label .my{display:block}
+#toast .th,#toast .my,#calc.bad :is(.th,.my),#err :is(.th,.my),#lots :is(.th,.my),#s-twice :is(.th,.my),.link :is(.th,.my){color:inherit}#calc.bad .th,#lots .th,#err .th{font-size:15px}#calc.bad .my,#lots .my,#err .my{font-size:14px}
+#trial{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}#trial .link{padding:0}#t-pal{display:block}#cats .th,#cats .my{display:inline;font-size:12px}#cats button{justify-content:center}#cats .th,#cats .my{display:block;line-height:1.5}#who{align-items:flex-end;text-decoration:none;line-height:1.3}#who small{font-size:12px;font-weight:500}#cust,#shift{text-overflow:ellipsis}

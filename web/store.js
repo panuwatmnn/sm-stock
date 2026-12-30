@@ -14,7 +14,7 @@ class TrialStore {
     this.list = base.items; this.base = base.moves;
     const by = Object.fromEntries(this.list.map(i => [i.sku, i]));
     for (const m of this.own.moves) if (by[m.sku]) by[m.sku].balance += m.dir === 'IN' ? m.qty : -m.qty;
-    return { name: 'ทดลอง', role: 'staff', active: true };
+    return { name: 'Trial', role: 'staff', active: true };
   }
   save() { localStorage.setItem(this.key, JSON.stringify(this.own)); }
   async items() { return this.list; }
@@ -31,7 +31,7 @@ class TrialStore {
     }
     const bal = it.balance + (dir === 'IN' ? qty : -qty);
     if (dir === 'OUT' && bal < 0) throw Error('NOT_ENOUGH');
-    const row = { ...m, dir, qty, balance_after: bal, move_date: today(), created_at: new Date().toISOString(), by_name: 'ทดลอง', source: 'app' };
+    const row = { ...m, dir, qty, balance_after: bal, move_date: today(), created_at: new Date().toISOString(), by_name: 'Trial', source: 'app' };
     this.own.moves.push(row);
     try { this.save(); } catch { this.own.moves.pop(); throw Error('SAVE'); }
     it.balance = bal; return row;
