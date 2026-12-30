@@ -6,13 +6,15 @@ const two = (en, th, my) => `${esc(en)}<i class="th">${esc(th)}</i><i class="my"
 const say = m => Array.isArray(m) ? two(...m) : esc(m), flat = (...m) => m.join(' · ');
 const MSG = {
   NOT_ENOUGH: ['Not enough stock', 'ยอดคงเหลือไม่พอจ่าย', 'လက်ကျန် မလုံလောက်ပါ'], NOT_ALLOWED: ['This account has no permission', 'บัญชีนี้ไม่มีสิทธิ์', 'ဤအကောင့်တွင် ခွင့်ပြုချက် မရှိပါ'],
-  ALREADY_REVERSED: ['Already reversed', 'รายการนี้ถูกทำรายการกลับไปแล้ว', 'ဤစာရင်းကို ပြန်ဖျက်ပြီးပါပြီ'], BAD_REVERSE: ['This entry cannot be reversed', 'รายการนี้ทำรายการกลับไม่ได้', 'ဤစာရင်းကို ပြန်ဖျက်၍ မရပါ'],
+  ALREADY_REVERSED: ['Already corrected', 'รายการนี้ถูกแก้ไขไปแล้ว', 'ဤစာရင်းကို ပြင်ပြီးပါပြီ'], BAD_REVERSE: ['This entry cannot be corrected', 'รายการนี้แก้ไขไม่ได้', 'ဤစာရင်းကို ပြင်၍ မရပါ'],
   BAD_QTY: ['Invalid quantity', 'จำนวนไม่ถูกต้อง', 'အရေအတွက် မမှန်ပါ'], CODE_USED: ['This code belongs to another product', 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', 'ဤကုဒ်ကို အခြားပစ္စည်းတွင် သုံးထားပါသည်'],
   LOGIN: ['Sign-in failed. Check the email and password', 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน', 'ဝင်ရောက်၍ မရပါ။ အီးမေးလ်နှင့် စကားဝှက်ကို စစ်ပါ'], SAVE: ['This browser cannot save data', 'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้', 'ဤဘရောက်ဇာတွင် ဒေတာ သိမ်း၍ မရပါ'],
+  DUP_LOT: ['This Lot was already received', 'Lot นี้รับเข้าไปแล้ว', 'ဤ Lot ကို လက်ခံပြီးပါပြီ'], NO_REASON: ['Choose the reason', 'เลือกเหตุผลที่แก้', 'အကြောင်းရင်းကို ရွေးပါ'],
+  NOT_YOURS: ['Only your own entry, on the same day. Ask the Store Admin', 'แก้ได้เฉพาะรายการของตัวเองภายในวันนั้น ให้ Store Admin แก้ให้', 'မိမိစာရင်းကို ထိုနေ့အတွင်းသာ ပြင်နိုင်သည်။ Store Admin ကို ပြောပါ'],
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
 };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : ['Connection failed. Try again', 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'ချိတ်ဆက်၍ မရပါ။ ထပ်ကြိုးစားပါ']; };
-let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', armed;
+let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', fixing = null, voiding = false, fixes = [], dups = [];
 
 let tt; const toast = s => { const t = $('toast'); t.innerHTML = say(s); t.popover = 'manual'; t.hidePopover?.(); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
 const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
@@ -21,7 +23,7 @@ const none = `<li><p>${two('No products found', 'ไม่พบสินค้�
 
 function setDir(d) {                                // null = not chosen yet: the worker must choose every time
   dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('move').dataset.way = d || '';
-  $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = $('l-boss').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT';
+  $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = $('l-boss').hidden = d === 'IN'; $('l-shift').hidden = $('l-month').hidden = d === 'OUT';
   if (d && cur) {
     unit(); const std = U.size > 0; $('l-pal').hidden = !std; $('t-many').innerHTML = two('Pallets', 'กี่พาเลท?', 'ပါလက် အရေအတွက်'); const q1 = fmt(U.size), lot = U.name === 'Lot'; $('t-pal').innerHTML = two(`1 ${U.name} = ${q1} pcs.`, `1 ${lot ? 'Lot' : 'พาเลท'} = ${q1} ชิ้น`, `1 ${lot ? 'Lot' : 'ပါလက်'} = ${q1} ခု`);
     if (!std) { oddOpen(true); $('pal').value = ''; } else if (!int('loose')) { oddOpen(false); if (d === 'IN' || !$('pal').value) $('pal').value = 1; } else if (d === 'IN') $('pal').value = '';
@@ -30,7 +32,7 @@ function setDir(d) {                                // null = not chosen yet: th
   calc();
 }
 // Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
-const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'] };
+const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'] };
 const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
 function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
   try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
@@ -50,7 +52,7 @@ function show(v, quiet) {
   if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · Finished Goods Stock`;
   view = v; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  ({ items: drawStock, log: drawLog, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
+  ({ items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
 }
 const pallets = i => { const n = i.pack_size > 0 ? Math.floor(i.balance / i.pack_size) : 0, r = i.balance - n * i.pack_size; return n ? `${fmt(n)} pallet${n > 1 ? 's' : ''}${r ? ` + ${fmt(r)}` : ''}` : ''; };
 const sizeKey = i => String(i.type_size || '').toLowerCase().replace(/[\s.]/g, '').replace(/litres?$/, 'lit');      // "1 Lb. Round" and "1LB. Round" are one size
@@ -73,7 +75,8 @@ function drawItems() {                              // the dashboard: totals, to
 }
 async function drawDay() {
   let r; try { r = await store.recent(); } catch (e) { return toast(why(e)); }
-  const undone = new Set(r.map(m => m.reverses).filter(Boolean)), sum = d => r.filter(m => m.move_date === today() && m.dir === d && !m.reverses && !undone.has(m.id)).reduce((a, m) => a + Number(m.qty), 0);
+  const undone = new Set(r.map(m => m.reverses).filter(Boolean)), first = m => { const o = m.corrects && r.find(x => x.id === m.corrects); return o ? first(o) : m; },      // a corrected entry counts on the day it first came in
+    sum = d => r.filter(m => m.move_date === today() && m.dir === d && !m.reverses && !undone.has(m.id) && !first(m).corrects && first(m).move_date === today()).reduce((a, m) => a + Number(m.qty), 0);
   $('d-in').textContent = fmt(sum('IN')); $('d-out').textContent = fmt(sum('OUT'));
 }
 const drawStock = () => { drawItems(); drawDay(); };
@@ -82,10 +85,11 @@ async function drawLog() {
   try { logRows = await store.recent(); } catch (e) { return toast(why(e)); }
   drawRows();
 }
+const mark = m => m.reverses ? flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း') : m.corrects ? flat('Corrected entry', 'รายการที่แก้แล้ว', 'ပြင်ပြီး စာရင်း') : '';
 function drawRows() {
   all('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.way === way));
   const by = Object.fromEntries(items.map(i => [i.sku, i]));
-  $('log').innerHTML = logRows.filter(m => !way || m.dir === way).map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([m.doc_no, m.lot && 'Lot ' + m.lot, m.by_name || (m.source !== 'app' && 'Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'In' : 'Out'} ${fmt(m.qty)}<small>${m.dir === 'IN' ? 'รับ · အဝင်' : 'จ่าย · အထွက်'}</small></span></button></li>`).join('') || `<li><p>${two('No transactions yet', 'ยังไม่มีรายการ', 'စာရင်း မရှိသေးပါ')}</p></li>`;
+  $('log').innerHTML = logRows.filter(m => !way || m.dir === way).map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([mark(m), m.doc_no, lotText(m), m.by_name || (m.source !== 'app' && 'Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'In' : 'Out'} ${fmt(m.qty)}<small>${m.dir === 'IN' ? 'รับ · အဝင်' : 'จ่าย · အထွက်'}</small></span></button></li>`).join('') || `<li><p>${two('No transactions yet', 'ยังไม่มีรายการ', 'စာရင်း မရှိသေးပါ')}</p></li>`;
 }
 const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.source === 'app' && m.created_at ? ' ' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; return `${d}/${mo}/${y}${t}`; };
 
@@ -103,18 +107,23 @@ function unit() {                                   // goods leave by the pallet
 const qty = () => cur ? (U.size ? int('pal') * U.size : 0) + int('loose') : 0;
 const how = () => [U.size && int('pal') && `${fmt(int('pal'))} ${U.name}${int('pal') > 1 ? 's' : ''} × ${fmt(U.size)}`, int('loose') && (U.size && !single() ? `${fmt(int('loose'))} loose` : `${fmt(int('loose'))} pcs.`)].filter(Boolean).join(' + ');
 const change = () => { const c = `${fmt(cur.balance)} → ${fmt(left())}`; return two(`Balance ${c} pcs.`, `คงเหลือ ${c} ชิ้น`, `လက်ကျန် ${c} ခု`); };
-const left = () => Number(cur.balance) + (dir === 'IN' ? 1 : -1) * qty();
+const sign = (d, n) => d === 'IN' ? Number(n) : -n;
+const left = () => Number(cur.balance) - (fixing ? sign(fixing.dir, fixing.qty) : 0) + (voiding ? 0 : sign(dir, qty()));
 const single = () => dir === 'IN';                  // receiving goes one Lot at a time
-const twice = () => { const l = $('lot').value.trim(), m = single() && l && cardRows.find(m => m.dir === 'IN' && m.qty > 0 && !m.reverses && !cardRows.some(x => x.reverses === m.id) && m.move_date.slice(0, 7) === today().slice(0, 7) && holds(m.lot, l)); return m ? two(`Lot ${l} was already received on ${when(m)}`, `Lot ${l} รับเข้าไปแล้วเมื่อ ${when(m)}`, `Lot ${l} ကို ${when(m)} တွင် လက်ခံပြီးပါပြီ`) : ''; };
-const holds = (list, l) => String(list || '').split(/[,\s]+/).some(p => { const r = p.match(/^(\d+)-(\d+)$/); return r && /^\d+$/.test(l) ? +l >= +r[1] && +l <= +r[2] : p === l || /^\d+$/.test(p) && /^\d+$/.test(l) && +p === +l; });
+const mY = m => m.split('-').reverse().join('/'), lotText = m => m.lot ? `Lot ${m.lot}${m.lot_month && m.lot_month !== m.move_date.slice(0, 7) ? ` (${mY(m.lot_month)})` : ''}` : '';
+const twin = () => single() ? sameLot(cardRows, $('lot').value.trim(), $('month').value, fixing?.id) : undefined;      // the same Lot of the same month, received before
+const twice = () => { const m = twin(); if (!m) return ''; const l = `Lot ${$('lot').value.trim()} (${mY($('month').value)})`, on = `${when(m)}, ${fmt(m.qty)}`; return two(`${l} was already received: ${on} pcs.`, `${l} รับเข้าไปแล้วเมื่อ ${on} ชิ้น`, `${l} ကို လက်ခံပြီးပါပြီ- ${on} ခု`); };
+// The months a Lot can come from: Lot numbers start again every month, and a Lot made last month may arrive this month.
+const months = () => { const d = new Date(); return [0, 1, 2].map(n => { const x = new Date(d.getFullYear(), d.getMonth() - n, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, 0)}`; }); };
+function fillMonths(id, more) { const l = months(); if (more && !l.includes(more)) l.push(more); $(id).innerHTML = l.map(m => `<option value="${m}">${mY(m)}</option>`).join(''); if (more) $(id).value = more; }
 function calc() {
-  if (!cur || !dir) return; $('lots').innerHTML = twice(); const n = qty(), std = U.size > 0;
-  const bad = Number.isNaN(n) ? ['Enter a whole number', 'ใส่จำนวนเป็นตัวเลขเต็ม', 'ကိန်းပြည့် ထည့်ပါ'] : std && int('pal') > (U.name === 'Lot' ? 999 : 99) ? ['Enter pallets here, not pieces', 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น', 'ဤနေရာတွင် ပါလက်အရေအတွက် ထည့်ပါ၊ ခုအရေအတွက် မဟုတ်ပါ'] : std && int('loose') >= U.size && (dir === 'OUT' || cur.category === 'Food Can') ? [`Must be less than 1 pallet (${fmt(U.size)} pcs.)`, `ต้องน้อยกว่า 1 พาเลท (${fmt(U.size)} ชิ้น)`, `1 ပါလက် (${fmt(U.size)} ခု) ထက် နည်းရမည်`] : !(n > 0) ? ['Enter the quantity', 'ใส่จำนวน', 'အရေအတွက် ထည့်ပါ'] : single() && int('pal') && !$('lot').value.trim() ? ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'] : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? ['One Lot at a time', 'ใส่ทีละ 1 Lot', 'တစ်ကြိမ်လျှင် Lot တစ်ခုသာ ထည့်ပါ'] : left() < 0 && dir === 'OUT' ? [`Not enough stock: only ${fmt(cur.balance)} pcs.`, `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น`, `လက်ကျန် မလုံလောက်ပါ၊ ${fmt(cur.balance)} ခုသာ ရှိသည်`] : '';
-  $('calc').innerHTML = bad ? say(bad) : `= ${fmt(n)} pcs.`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false;
+  if (!cur || !dir) return; if (voiding) return; const again = twin(); $('lots').innerHTML = twice(); $('l-again').hidden = !again; if (!again) $('again').checked = false; const n = qty(), std = U.size > 0;
+  const bad = Number.isNaN(n) ? ['Enter a whole number', 'ใส่จำนวนเป็นตัวเลขเต็ม', 'ကိန်းပြည့် ထည့်ပါ'] : std && int('pal') > (U.name === 'Lot' ? 999 : 99) ? ['Enter pallets here, not pieces', 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น', 'ဤနေရာတွင် ပါလက်အရေအတွက် ထည့်ပါ၊ ခုအရေအတွက် မဟုတ်ပါ'] : std && int('loose') >= U.size && (dir === 'OUT' || cur.category === 'Food Can') ? [`Must be less than 1 pallet (${fmt(U.size)} pcs.)`, `ต้องน้อยกว่า 1 พาเลท (${fmt(U.size)} ชิ้น)`, `1 ပါလက် (${fmt(U.size)} ခု) ထက် နည်းရမည်`] : !(n > 0) ? ['Enter the quantity', 'ใส่จำนวน', 'အရေအတွက် ထည့်ပါ'] : single() && int('pal') && !$('lot').value.trim() ? ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'] : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? ['One Lot at a time', 'ใส่ทีละ 1 Lot', 'တစ်ကြိမ်လျှင် Lot တစ်ခုသာ ထည့်ပါ'] : again && !$('again').checked ? MSG.DUP_LOT : left() < 0 && left() < cur.balance ? fixing ? MSG.NOT_ENOUGH : [`Not enough stock: only ${fmt(cur.balance)} pcs.`, `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น`, `လက်ကျန် မလုံလောက်ပါ၊ ${fmt(cur.balance)} ခုသာ ရှိသည်`] : fixing && !diff(fixing, filled()).length ? ['Nothing changed yet', 'ยังไม่ได้แก้อะไร', 'ဘာမှ မပြောင်းရသေးပါ'] : fixing && !$('why').value ? MSG.NO_REASON : '';
+  $('calc').innerHTML = bad ? say(bad) : `= ${fmt(n)} pcs.`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false, $('fix').hidden = !fixing;
 }
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
 async function openItem(sku, quiet) {
-  cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · Finished Goods Stock`; stop(); pending = null; $('move').reset(); $('err').textContent = '';
+  cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · Finished Goods Stock`; stop(); pending = null; endFix(); $('err').textContent = '';
   $('i-name').textContent = cur.description; $('i-size').textContent = cur.type_size || ''; $('i-sub').textContent = [cur.sku, cur.customer].filter(Boolean).join(' · ');
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
   cardRows = []; bal(); setDir(null); const ways = all('#move [data-dir]'); ways.forEach(b => b.disabled = true); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard(); if (cur?.sku === sku) ways.forEach(b => b.disabled = false);
@@ -122,12 +131,10 @@ async function openItem(sku, quiet) {
 const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>pcs.<i class="th">ชิ้นคงเหลือ</i><i class="my" lang="my">လက်ကျန် (ခု)</i></small>`;
 async function drawCard() {
   const sku = cur.sku; let r; try { r = await store.card(sku); } catch (e) { $('err').innerHTML = say(why(e)); return; }
-  if (cur?.sku !== sku) return; cardRows = r; armed = null; const undone = new Set(r.map(m => m.reverses).filter(Boolean));
-  $('card').innerHTML = r.map(m => `<tr><td>${when(m)}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([m.reverses && flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း'), m.doc_no, m.lot && 'Lot ' + m.lot, m.car_no, m.shift, m.note, m.approved_by && 'Approved by ' + m.approved_by, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ` (${flat('Reversed', 'ทำรายการกลับแล้ว', 'ပြန်ဖျက်ပြီး')})` : m.source === 'app' && !m.reverses ? ` <button data-undo="${esc(m.id)}">${two('Reverse', 'ทำรายการกลับ', 'ပြန်ဖျက်ရန်')}</button>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>${two('Opening', 'ยอดยกมา', 'စဖွင့်လက်ကျန်')}</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
+  if (cur?.sku !== sku) return; cardRows = r; const undone = new Set(r.map(m => m.reverses).filter(Boolean));
+  $('card').innerHTML = r.map(m => `<tr${undone.has(m.id) || m.reverses ? ' class="old"' : ''}><td>${when(m)}${canFix(m, undone) ? `<button type="button" data-fix="${esc(m.id)}">${two('Correct', 'แก้ไข', 'ပြင်ရန်')}</button>` : ''}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([mark(m), m.reason && flat(...whyText(m.reason).filter(Boolean)), m.doc_no, lotText(m), m.car_no, m.shift, m.note, m.approved_by && 'Approved by ' + m.approved_by, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ` <span class="tag">${r.some(x => x.corrects === m.id) ? flat('Corrected', 'แก้ไขแล้ว', 'ပြင်ပြီး') : flat('Cancelled', 'ยกเลิกแล้ว', 'ပယ်ဖျက်ပြီး')}</span>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>${two('Opening', 'ยอดยกมา', 'စဖွင့်လက်ကျန်')}</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
 }
-async function post(m) {
-  const row = await store.post(m), it = items.find(i => i.sku === m.sku); it.balance = Number(row.balance_after); return row;
-}
+async function took(sku, p) { const row = await p, it = items.find(i => i.sku === sku); it.balance = Number(row.balance_after); return row; }
 const fresh = async () => { items = (await store.items()).map(i => ({ ...i, balance: Number(i.balance), pack_size: Number(i.pack_size), lot_size: Number(i.lot_size || 0) })); codes = await store.codes(); if (cur) cur = items.find(i => i.sku === cur.sku); };
 
 // Scanning
@@ -214,31 +221,83 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.dir) setDir(b.dataset.dir); else if (b.dataset.v) show(b.dataset.v);
   else if (b.dataset.sku) b.closest('#k-hits') ? linkTo(b.dataset.sku) : openItem(b.dataset.sku);
-  else if (b.dataset.undo) undo(b); else if ('cat' in b.dataset) { cat = b.dataset.cat; drawItems(); }
+  else if (b.dataset.fix) startFix(cardRows.find(m => m.id === b.dataset.fix)); else if (b.dataset.fw) fixWay(b.dataset.fw === 'void'); else if ('cat' in b.dataset) { cat = b.dataset.cat; drawItems(); }
 });
 async function linkTo(sku) { try { await store.link(unknown, sku); codes[unknown] = sku; $('link').close(); toast(['Code linked', 'ผูกโค้ดแล้ว', 'ကုဒ် ချိတ်ဆက်ပြီးပါပြီ']); openItem(sku); } catch (e) { toast(why(e)); } }
-async function undo(b) {
-  if (armed !== b) { if (armed) armed.innerHTML = two('Reverse', 'ทำรายการกลับ', 'ပြန်ဖျက်ရန်'); armed = b; b.innerHTML = two('Tap again to confirm', 'กดอีกครั้งเพื่อยืนยัน', 'အတည်ပြုရန် ထပ်နှိပ်ပါ'); return; }
-  b.disabled = true; b.mid ||= newId();
-  try { await post({ id: b.mid, sku: cur.sku, reverses: b.dataset.undo }); bal(); calc(); toast(['Reversed', 'ทำรายการกลับแล้ว', 'ပြန်ဖျက်ပြီးပါပြီ']); await drawCard(); } catch (e) { b.disabled = false; $('err').innerHTML = say(why(e)); toast(why(e)); }
+// Corrections: the wrong entry stays, a reversal takes it out, and the right entry goes in (unless it is only cancelled).
+const WHY = [['Wrong quantity', 'จำนวนผิด', 'အရေအတွက် မှား'], ['Wrong Lot No.', 'เลข Lot ผิด', 'Lot အမှတ် မှား'], ['Wrong document or vehicle', 'เลขเอกสารหรือทะเบียนรถผิด', 'စာရွက် သို့မဟုတ် ယာဉ်အမှတ် မှား'], ['Receive and issue mixed up', 'สลับรับเข้ากับจ่ายออก', 'အဝင်နှင့် အထွက် မှား'], ['Wrong product', 'ผิดสินค้า', 'ပစ္စည်း မှား'], ['Entered twice', 'คีย์ซ้ำ', 'နှစ်ကြိမ် ထည့်မိ'], ['Other', 'อื่น ๆ', 'အခြား']];
+$('why').innerHTML = '<option value="">Choose · เลือก · ရွေးပါ</option>' + WHY.map(w => `<option value="${w[0]}">${flat(...w)}</option>`).join('');
+const whyText = r => WHY.find(w => w[0] === r) || [r, '', ''], WAY = { IN: ['Receive', 'รับเข้า', 'အဝင်'], OUT: ['Issue', 'จ่ายออก', 'အထွက်'] };
+const FIELD = [['dir', 'Type', 'ประเภท', 'အမျိုးအစား'], ['qty', 'Quantity', 'จำนวน', 'အရေအတွက်'], ['lot', 'Lot No.', 'เลข Lot', 'Lot အမှတ်'], ['lot_month', 'Production Month', 'เดือนผลิต', 'ထုတ်လုပ်သည့်လ'], ['doc_no', 'GIN / STN No.', 'เลขที่เอกสาร', 'စာရွက်စာတမ်း အမှတ်'], ['car_no', 'Vehicle No.', 'ทะเบียนรถ', 'ယာဉ်အမှတ်'], ['shift', 'Shift', 'กะ', 'အဆိုင်း'], ['approved_by', 'Approved by', 'ผู้อนุมัติ', 'ခွင့်ပြုသူ'], ['note', 'Remark', 'หมายเหตุ', 'မှတ်ချက်']];
+const diff = (a, b) => FIELD.filter(([k]) => String(a[k] ?? '') !== String(b[k] ?? '') && !(k === 'qty' && Number(a.qty) === Number(b.qty)));
+const show1 = (k, v) => !v ? '–' : k === 'qty' ? fmt(v) : k === 'dir' ? WAY[v][0] : k === 'lot_month' ? mY(v) : v;
+const diffHtml = (a, b) => diff(a, b).map(([k, ...t]) => `<p class="diff"><span>${two(...t)}</span><span><s>${esc(show1(k, a[k]))}</s> → <b>${esc(show1(k, b[k]))}</b></span></p>`).join('');
+const brief = m => [WAY[m.dir][0], `${fmt(m.qty)} pcs.`, lotText(m), m.doc_no].filter(Boolean).join(' · ');
+const canFix = (m, undone) => m.source === 'app' && !m.reverses && !undone.has(m.id) && (me.role === 'admin' || me.role === 'staff' && (!cloud || m.created_by === me.id) && m.move_date === today());
+const val = i => $(i).closest('label').hidden ? '' : $(i).value.trim();
+const filled = () => ({ dir, qty: qty(), doc_no: val('doc'), lot: val('lot'), lot_month: val('lot') ? val('month') : '', car_no: val('car'), approved_by: val('boss'), shift: val('shift'), note: $('note').value.trim() });
+function startFix(m) {
+  if (!m) return; $('toast').textContent = ''; fixing = m; $('move').reset(); fillMonths('month', m.lot_month); $('err').textContent = ''; setDir(m.dir);
+  const n = Number(m.qty), one = U.size && m.dir === 'IN' ? +(n === U.size) : U.size ? Math.floor(n / U.size) : 0, rest = n - one * U.size;
+  $('pal').value = one || ''; $('loose').value = rest || ''; oddOpen(!U.size || rest > 0);
+  if (m.approved_by && $('boss').options && ![...$('boss').options].some(o => o.value === m.approved_by)) $('boss').add(new Option(m.approved_by));
+  for (const [i, k] of [['doc', 'doc_no'], ['lot', 'lot'], ['car', 'car_no'], ['shift', 'shift'], ['boss', 'approved_by'], ['note', 'note']]) $(i).value = m[k] || '';
+  $('f-old').innerHTML = `${two('Correcting this entry', 'กำลังแก้รายการนี้', 'ဤစာရင်းကို ပြင်နေသည်')}<b>${esc(brief(m))}</b><small>${when(m)} · ${esc(m.by_name)}</small>`;
+  $('fix').hidden = false; fixWay(false); $('item').scrollTop = 0;
 }
+function fixWay(v) {
+  voiding = v; all('[data-fw]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.fw === 'void') === v)); $('dirs').hidden = v; $('edit').hidden = v; $('entry').hidden = v; $('sure').hidden = !v; $('err').textContent = '';
+  if (v) { $('s-dir').innerHTML = two('Cancel This Entry', 'ยกเลิกรายการนี้', 'ဤစာရင်းကို ပယ်ဖျက်မည်'); $('s-qty').textContent = `${fmt(fixing.qty)} pcs.`; $('s-how').textContent = $('s-twice').textContent = $('s-diff').textContent = ''; $('s-lot').textContent = lotText(fixing); nameIt(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm Cancel', 'ยืนยันยกเลิก', 'ပယ်ဖျက်ရန် အတည်ပြုပါ'); } else calc();
+}
+function endFix() { fixing = null; voiding = false; $('fix').hidden = true; $('dirs').hidden = $('edit').hidden = false; $('s-diff').textContent = ''; $('move').reset(); fillMonths('month'); }
+$('f-stop').onclick = () => { endFix(); $('err').textContent = ''; setDir(null); };
+const nameIt = () => $('s-item').innerHTML = `<b>${esc(cur.description)}</b><span>${esc(cur.type_size || '')}</span><span>${esc(cur.sku)}</span>`;
+async function drawFixes() {
+  try { fixes = await store.fixes(); } catch (e) { return toast(why(e)); } const by = Object.fromEntries(items.map(i => [i.sku, i]));
+  $('fixes').innerHTML = fixes.map(c => `<li><button data-sku="${esc(c.was.sku)}"><span><b>${esc(by[c.was.sku]?.description || c.was.sku)}</b><small>${esc([by[c.was.sku]?.type_size, c.was.sku].filter(Boolean).join(' · '))}</small>
+<span class="tag ${c.now ? '' : 'OUT'}">${c.now ? two('Corrected', 'แก้ไข', 'ပြင်ဆင်ပြီး') : two('Cancelled', 'ยกเลิก', 'ပယ်ဖျက်ပြီး')}</span>${c.now ? `<p class="was">${esc(brief(c.was))}</p>` + diffHtml(c.was, c.now) : `<p class="was"><s>${esc(brief(c.was))}</s></p>`}
+<p class="why">${two(...whyText(c.by.reason).map((t, n) => t && [`Reason: ${t}`, `เหตุผล: ${t}`, `အကြောင်းရင်း- ${t}`][n]))}</p><small>${flat('Entered by', 'คีย์โดย', 'ထည့်သူ')}: <b>${esc(c.was.by_name)}</b> ${when(c.was)}</small><small>${flat('Changed by', 'แก้โดย', 'ပြင်သူ')}: <b>${esc(c.by.by_name)}</b> ${when(c.by)}</small></span></button></li>`).join('') || `<li><p>${two('No corrections yet', 'ยังไม่มีการแก้ไข', 'ပြင်ဆင်မှု မရှိသေးပါ')}</p></li>`;
+}
+// Lots received more than once: the entries of one product that share a Lot No. of the same production month.
+function findDups(rows, month) {
+  const gone = new Set(rows.map(m => m.reverses).filter(Boolean)), lots = new Map(), sets = new Map();
+  for (const m of rows) if (m.dir === 'IN' && m.qty > 0 && !m.reverses && !gone.has(m.id) && monthOf(m) === month) for (const p of String(m.lot || '').split(/[,\s]+/).filter(Boolean)) {
+    const r = p.match(/^(\d+)-(\d+)$/), l = r && r[2] - r[1] >= 0 && r[2] - r[1] < 3000 ? Array.from({ length: r[2] - r[1] + 1 }, (_, n) => +r[1] + n) : [/^\d+$/.test(p) ? +p : p.toLowerCase()];
+    for (const n of l) { const k = m.sku + '|' + n; if (!lots.has(k)) lots.set(k, { sku: m.sku, lot: n, rows: new Set() }); lots.get(k).rows.add(m); }
+  }
+  for (const d of lots.values()) if (d.rows.size > 1) { const k = d.sku + '|' + [...d.rows].map(m => rows.indexOf(m)); if (!sets.has(k)) sets.set(k, { sku: d.sku, lots: [], rows: [...d.rows] }); sets.get(k).lots.push(d.lot); }
+  return [...sets.values()].sort((a, b) => a.sku.localeCompare(b.sku) || String(a.lots[0]).localeCompare(String(b.lots[0]), 'en', { numeric: true }));
+}
+const runs = l => { const o = []; for (const n of [...l].sort((a, b) => a - b)) { const r = o.at(-1); if (r && n === r[1] + 1) r[1] = n; else o.push([n, n]); } return o.map(([a, b]) => a === b ? a : `${a}-${b}`).join(', '); };
+async function countDups() { try { const m = months()[0], n = findDups(await store.receipts(m + '-01'), m).reduce((a, d) => a + d.lots.length, 0); $('n-dup').hidden = !n; $('n-dup').textContent = fmt(n); $('n-dup').title = `${n} Lots`; } catch {} }
+async function drawDups() {
+  const m = $('dmon').value; try { dups = findDups(await store.receipts(m + '-01'), m); } catch (e) { return toast(why(e)); } if (m === months()[0]) countDups();
+  const by = Object.fromEntries(items.map(i => [i.sku, i]));
+  $('dups').innerHTML = dups.map(d => `<li><button data-sku="${esc(d.sku)}"><span><b>${esc(by[d.sku]?.description || d.sku)}</b><small>${esc([by[d.sku]?.type_size, d.sku].filter(Boolean).join(' · '))}</small><span class="tag OUT">Lot ${esc(runs(d.lots))}</span>${d.rows.map(r => `<p class="was">${when(r)} · Lot ${esc(r.lot)} · <b>${fmt(r.qty)} pcs.</b> · ${esc(r.by_name || 'Excel')}</p>`).join('')}</span></button></li>`).join('') || `<li><p>${two('No duplicate Lots in this month', 'เดือนนี้ไม่มี Lot ซ้ำ', 'ဤလတွင် Lot ထပ်နေခြင်း မရှိပါ')}</p></li>`;
+}
+$('dmon').onchange = drawDups;
 $('move').onsubmit = e => {                          // first show what will be saved, in full
   e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
-  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); $('s-item').innerHTML = `<b>${esc(cur.description)}</b><span>${esc(cur.type_size || '')}</span><span>${esc(cur.sku)}</span>`; $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = [$('lot').value.trim() && `Lot ${$('lot').value.trim()}`, dir === 'OUT' && $('boss').value.trim() && `Approved by ${$('boss').value.trim()}`].filter(Boolean).join(' · '); $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်');
+  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); nameIt(); $('fix').hidden = true; $('s-diff').innerHTML = fixing ? diffHtml(fixing, filled()) + `<p class="why">${two(...whyText($('why').value))}</p>` : ''; $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = [$('lot').value.trim() && `Lot ${$('lot').value.trim()}`, dir === 'OUT' && $('boss').value.trim() && `Approved by ${$('boss').value.trim()}`].filter(Boolean).join(' · '); $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်'); if (fixing) $('yes').innerHTML = two('Confirm Correction', 'ยืนยันการแก้ไข', 'ပြင်ဆင်မှု အတည်ပြုရန်');
   $('entry').hidden = true; $('sure').hidden = false; $('sure').focus({ preventScroll: true }); $('item').scrollTop = 0;                          // not on the button: a stray Enter must not save
 };
-$('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; };
+$('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; $('fix').hidden = !fixing; };
 $('yes').onclick = async () => {
-  const n = qty(), d = dir; $('yes').disabled = true; $('err').textContent = '';
-  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), approved_by: v('boss'), shift: v('shift'), note: v('note') };
-  const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
-  try { await post({ id: pending.id, ...body }); const next = single(), shift = $('shift').value; $('move').reset(); bal(); $('sure').hidden = true; const got = `${body.lot ? `Lot ${body.lot} · ` : ''}${fmt(n)}`; toast(d === 'IN' ? [`Received ${got} pcs.`, `รับเข้า ${got} ชิ้นแล้ว`, `${got} ခု လက်ခံပြီးပါပြီ`] : [`Issued ${got} pcs.`, `จ่ายออก ${got} ชิ้นแล้ว`, `${got} ခု ထုတ်ပေးပြီးပါပြီ`]); $('item').scrollTop = 0; await drawCard(); if (!cur) return; setDir(next ? 'IN' : null); if (next) $('shift').value = shift; if (next) $('lot').focus({ preventScroll: true }); }
-  catch (x) { $('err').innerHTML = say(why(x)); try { await fresh(); bal(); } catch {} calc(); $('s-bal').innerHTML = change(); }
+  const f = fixing, gone = voiding, body = gone ? null : { ...filled(), again: $('again').checked }, d = dir, reason = $('why').value; $('err').textContent = '';
+  if (f && !reason) { $('err').innerHTML = say(MSG.NO_REASON); return $('why').focus(); } $('yes').disabled = true;
+  const same = JSON.stringify([cur.sku, f?.id, reason, body]); if (pending?.same !== same) pending = { same, id: newId(), next: newId() };   // same id on a retry, so it cannot count twice
+  try {
+    const { id, next } = pending, sku = cur.sku; await took(sku, f ? store.correct({ id, of: f.id, reason, next: body && { id: next, ...body } }) : store.post({ id, sku, ...body })); countDups(); if (!cur) return;
+    const more = !f && d === 'IN', keep = [$('shift').value, $('month').value]; if (f) endFix(); else $('move').reset(); bal(); $('sure').hidden = true;
+    if (f) toast(gone ? ['Entry cancelled', 'ยกเลิกรายการแล้ว', 'စာရင်း ပယ်ဖျက်ပြီးပါပြီ'] : ['Entry corrected', 'แก้ไขรายการแล้ว', 'စာရင်း ပြင်ပြီးပါပြီ']);
+    else { const got = `${body.lot ? `Lot ${body.lot} · ` : ''}${fmt(body.qty)}`; toast(d === 'IN' ? [`Received ${got} pcs.`, `รับเข้า ${got} ชิ้นแล้ว`, `${got} ခု လက်ခံပြီးပါပြီ`] : [`Issued ${got} pcs.`, `จ่ายออก ${got} ชิ้นแล้ว`, `${got} ခု ထုတ်ပေးပြီးပါပြီ`]); }
+    $('item').scrollTop = 0; await drawCard(); if (!cur) return; setDir(more ? 'IN' : null); if (more) { [$('shift').value, $('month').value] = keep; calc(); $('lot').focus({ preventScroll: true }); }
+  } catch (x) { $('err').innerHTML = say(why(x)); try { await fresh(); if (!cur) return; bal(); await drawCard(); } catch {} calc(); $('s-bal').innerHTML = change(); }
   finally { $('yes').disabled = false; }
 };
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
-$('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+$('move').oninput = e => { $('toast').textContent = ''; if (e.target === $('lot') || e.target === $('month')) $('again').checked = false; if (e.target === $('why')) $('err').textContent = ''; calc(); }; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
 // Workflow page: the steps as the app really works. [picture, heading, what to do], each in English, Thai, Myanmar.
 const PIC = {
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
@@ -250,17 +309,25 @@ const FLOW = [
   ['IN', ['Receive', 'รับเข้า', 'အဝင်'], [
     ['doc', ['Get the Finished Goods Transfer', 'รับเอกสาร Finished Goods Transfer', 'Finished Goods Transfer စာရွက် ယူပါ'], ['From Production. Check that it matches the pallet', 'จาก Production แล้วเทียบกับของบนพาเลทให้ตรง', 'ထုတ်လုပ်ရေးဌာနမှ။ ပါလက်နှင့် ကိုက်ညီမှု စစ်ပါ']], SCAN,
     ['in', ['Tap Receive (+)', 'กด Receive (+)', 'Receive (+) ကို နှိပ်ပါ'], ['The green button', 'ปุ่มสีเขียว', 'အစိမ်းရောင် ခလုတ်']],
-    ['type', ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'], ['One Lot at a time. Check the quantity', 'ทีละ 1 Lot แล้วดูจำนวนให้ตรง', 'တစ်ကြိမ်လျှင် Lot တစ်ခု။ အရေအတွက်ကို စစ်ပါ']],
+    ['type', ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'], ['One Lot at a time. Check the month and quantity. A red box means the Lot was already received', 'ทีละ 1 Lot ดูเดือนผลิตและจำนวนให้ตรง ถ้าขึ้นกรอบแดงคือ Lot นี้รับไปแล้ว', 'တစ်ကြိမ်လျှင် Lot တစ်ခု။ လနှင့် အရေအတွက်ကို စစ်ပါ။ အနီရောင်ဘောင် ပေါ်လျှင် ထို Lot ကို လက်ခံပြီးဖြစ်သည်']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes up', 'ยอดในคลังเพิ่มขึ้น', 'လက်ကျန် တိုးလာမည်']]]],
   ['OUT', ['Issue', 'จ่ายออก', 'အထွက်'], [
     ['doc', ['Get the GIN / STN', 'รับเอกสาร GIN / STN', 'GIN / STN စာရွက် ယူပါ'], ['Pick the product it names', 'หยิบสินค้าให้ตรงกับเอกสาร', 'စာရွက်ပါ ပစ္စည်းကို ယူပါ']], SCAN,
     ['out', ['Tap Issue (−)', 'กด Issue (−)', 'Issue (−) ကို နှိပ်ပါ'], ['The red button', 'ปุ่มสีแดง', 'အနီရောင် ခလုတ်']],
     ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Then GIN / STN No., Vehicle No. and who approved it', 'แล้วใส่เลขที่เอกสาร ทะเบียนรถ และ Store Admin ผู้อนุมัติ', 'ပြီးလျှင် စာရွက်အမှတ်၊ ယာဉ်အမှတ်နှင့် ခွင့်ပြုသူ ထည့်ပါ']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes down', 'ยอดในคลังลดลง', 'လက်ကျန် လျော့သွားမည်']]]],
-  ['FIX', ['Entered it wrong?', 'บันทึกผิด?', 'မှားထည့်မိပါသလား?'], [
+  ['FIX', ['Correct a Receive', 'แก้ไขรับเข้า', 'အဝင်စာရင်း ပြင်ရန်'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
-    ['list', ['Find the entry', 'หารายการที่ผิด', 'မှားသော စာရင်းကို ရှာပါ'], ['In the Stock Card, lower on the page', 'ในสต็อกการ์ด ด้านล่างของหน้า', 'စာမျက်နှာအောက်ပိုင်း စတော့ကတ်တွင်']],
-    ['back', ['Tap Reverse twice', 'กด Reverse 2 ครั้ง', 'Reverse ကို ၂ ကြိမ် နှိပ်ပါ'], ['Then enter it again correctly', 'แล้วบันทึกใหม่ให้ถูก', 'ပြီးလျှင် မှန်ကန်စွာ ပြန်ထည့်ပါ']]]],
+    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card. Your own entry, today only. Older: tell the Store Admin', 'ในสต็อกการ์ด แก้ได้เฉพาะรายการของตัวเองวันนี้ ถ้าเก่ากว่านั้นแจ้ง Store Admin', 'စတော့ကတ်တွင်။ မိမိ၏ ယနေ့စာရင်းသာ။ ဟောင်းလျှင် Store Admin ကို ပြောပါ']],
+    ['doc', ['Choose the reason', 'เลือกเหตุผล', 'အကြောင်းရင်း ရွေးပါ'], ['Wrong product: choose Cancel It, then scan the right one', 'ผิดสินค้า: กด "ยกเลิกรายการนี้" แล้วสแกนสินค้าที่ถูก', 'ပစ္စည်းမှားလျှင် Cancel It ကို နှိပ်ပြီး အမှန်ကို စကန်ဖတ်ပါ']],
+    ['type', ['Fix only what is wrong', 'แก้เฉพาะช่องที่ผิด', 'မှားသည်ကိုသာ ပြင်ပါ'], ['Lot No., Production Month, quantity or Shift', 'เลข Lot เดือนผลิต จำนวน หรือกะ', 'Lot အမှတ်၊ ထုတ်လုပ်သည့်လ၊ အရေအတွက် သို့မဟုတ် အဆိုင်း']],
+    ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The old entry is kept. See Correction History', 'รายการเดิมไม่หาย ดูได้ที่ประวัติการแก้ไข', 'စာရင်းဟောင်း မပျောက်ပါ။ ပြင်ဆင်မှု မှတ်တမ်းတွင် ကြည့်ပါ']]]],
+  ['FIX', ['Correct an Issue', 'แก้ไขจ่ายออก', 'အထွက်စာရင်း ပြင်ရန်'], [
+    ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
+    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card. Your own entry, today only. Older: tell the Store Admin', 'ในสต็อกการ์ด แก้ได้เฉพาะรายการของตัวเองวันนี้ ถ้าเก่ากว่านั้นแจ้ง Store Admin', 'စတော့ကတ်တွင်။ မိမိ၏ ယနေ့စာရင်းသာ။ ဟောင်းလျှင် Store Admin ကို ပြောပါ']],
+    ['doc', ['Choose the reason', 'เลือกเหตุผล', 'အကြောင်းရင်း ရွေးပါ'], ['Wrong product: choose Cancel It, then scan the right one', 'ผิดสินค้า: กด "ยกเลิกรายการนี้" แล้วสแกนสินค้าที่ถูก', 'ပစ္စည်းမှားလျှင် Cancel It ကို နှိပ်ပြီး အမှန်ကို စကန်ဖတ်ပါ']],
+    ['type', ['Fix only what is wrong', 'แก้เฉพาะช่องที่ผิด', 'မှားသည်ကိုသာ ပြင်ပါ'], ['Pallets, GIN / STN No., Vehicle No. or who approved it', 'จำนวนพาเลท เลขที่เอกสาร ทะเบียนรถ หรือผู้อนุมัติ', 'ပါလက်၊ GIN / STN အမှတ်၊ ယာဉ်အမှတ် သို့မဟုတ် ခွင့်ပြုသူ']],
+    ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The old entry is kept. See Correction History', 'รายการเดิมไม่หาย ดูได้ที่ประวัติการแก้ไข', 'စာရင်းဟောင်း မပျောက်ပါ။ ပြင်ဆင်မှု မှတ်တမ်းတွင် ကြည့်ပါ']]]],
 ];
 $('flow').innerHTML = FLOW.map(([k, name, steps]) => `<section class="lane ${k}"><h3>${two(...name)}</h3><ol>${steps.map(([pic, head, what], n) => `<li><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${PIC[pic]}</svg></span><div><b><span class="no">${n + 1}.</span> ${two(...head)}</b><p>${two(...what)}</p></div></li>`).join('')}</ol></section>`).join('') + `<button type="button" class="main">${two('Start Scanning', 'เริ่มสแกน', 'စကန် စတင်ရန်')}</button>`;
 $('flow').querySelector('button').onclick = () => show('scan');
@@ -273,7 +340,7 @@ const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (docume
 function drawTheme() { const n = night(), b = $('theme'); b.classList.toggle('night', n); b.title = n ? 'Day mode · โหมดกลางวัน · နေ့မုဒ်' : 'Night mode · โหมดกลางคืน · ညမုဒ်'; b.setAttribute('aria-label', b.title); }
 $('theme').onclick = () => { const t = night() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} drawTheme(); };
 device.addEventListener('change', drawTheme); drawTheme();
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 // Excel files: what is on the page now, all transactions, or one product's stock card. The library loads on first use.
@@ -282,10 +349,10 @@ const day = d => new Date(d + 'T00:00:00Z');
 const COL = {
   date: [['Date', 'วันที่', 'ရက်စွဲ'], 12, 'dd/mm/yyyy'], product: [['Product', 'สินค้า', 'ကုန်ပစ္စည်း'], 38], sku: [['Code', 'รหัส', 'ကုဒ်'], 20], size: [['Size', 'ขนาด', 'အရွယ်အစား'], 24], customer: [['Customer', 'ลูกค้า', 'ဖောက်သည်'], 20], group: [['Group', 'กลุ่ม', 'အုပ်စု'], 13],
   pack: [['Pcs. per pallet', 'ชิ้นต่อพาเลท', 'ပါလက်တစ်ခုလျှင် (ခု)'], 19, '#,##0'], pallets: [['Full pallets', 'พาเลทเต็ม', 'ပါလက် အပြည့်'], 15, '#,##0'], loose: [['Loose (pcs.)', 'เศษ (ชิ้น)', 'အပို (ခု)'], 12, '#,##0'], balance: [['Balance (pcs.)', 'คงเหลือ (ชิ้น)', 'လက်ကျန် (ခု)'], 15, '#,##0', 1],
-  in: [['In', 'รับ', 'အဝင်'], 12, '#,##0', 1], out: [['Out', 'จ่าย', 'အထွက်'], 12, '#,##0', 1], after: [['Balance', 'คงเหลือ', 'လက်ကျန်'], 13, '#,##0'], doc: [['Document No.', 'เลขที่เอกสาร', 'စာရွက်စာတမ်း အမှတ်'], 18], lot: [['Lot No.', 'เลข Lot', 'Lot အမှတ်'], 12],
+  in: [['In', 'รับ', 'အဝင်'], 12, '#,##0', 1], out: [['Out', 'จ่าย', 'အထွက်'], 12, '#,##0', 1], after: [['Balance', 'คงเหลือ', 'လက်ကျန်'], 13, '#,##0'], doc: [['Document No.', 'เลขที่เอกสาร', 'စာရွက်စာတမ်း အမှတ်'], 18], lot: [['Lot No.', 'เลข Lot', 'Lot အမှတ်'], 12], lotm: [['Production month', 'เดือนผลิต', 'ထုတ်လုပ်သည့်လ'], 16], was: [['Before', 'ก่อนแก้', 'မပြင်မီ'], 40], became: [['After', 'หลังแก้', 'ပြင်ပြီး'], 40], reason: [['Reason', 'เหตุผล', 'အကြောင်းရင်း'], 26], first: [['Entered by', 'คีย์โดย', 'ထည့်သူ'], 16], fixer: [['Changed by', 'แก้โดย', 'ပြင်သူ'], 16],
   car: [['Vehicle No.', 'ทะเบียนรถ', 'ယာဉ်အမှတ်'], 14], shift: [['Shift', 'กะ', 'အဆိုင်း'], 14], approved: [['Approved by', 'ผู้อนุมัติ', 'ခွင့်ပြုသူ'], 18], note: [['Remark', 'หมายเหตุ', 'မှတ်ချက်'], 28], by: [['Recorded by', 'ผู้บันทึก', 'မှတ်တမ်းတင်သူ'], 16],
 };
-const moveRow = (m, i = {}) => ({ date: day(m.move_date), product: i.description, sku: m.sku, customer: i.customer, in: m.dir === 'IN' ? +m.qty : null, out: m.dir === 'OUT' ? +m.qty : null, after: +m.balance_after, doc: m.doc_no, lot: m.lot, car: m.car_no, shift: m.shift, approved: m.approved_by, note: [m.reverses && 'Reversal', m.note].filter(Boolean).join(' · '), by: m.by_name || (m.source === 'app' ? '' : 'Excel') });
+const moveRow = (m, i = {}) => ({ date: day(m.move_date), product: i.description, sku: m.sku, customer: i.customer, in: m.dir === 'IN' ? +m.qty : null, out: m.dir === 'OUT' ? +m.qty : null, after: +m.balance_after, doc: m.doc_no, lot: m.lot, lotm: m.lot_month && mY(m.lot_month), car: m.car_no, shift: m.shift, approved: m.approved_by, note: [m.reverses && 'Reversal', m.corrects && 'Corrected entry', m.reason, m.note].filter(Boolean).join(' · '), by: m.by_name || (m.source === 'app' ? '' : 'Excel') });
 async function book(file, title, sub, keys, rows) {
   const X = await loadExcel(), wb = new X.Workbook(), ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 5 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '5:5', margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
   const now = new Date(), font = { name: 'Tahoma', size: 10 }, line = { style: 'thin', color: { argb: 'FFD5DBE1' } }, last = 5 + rows.length, end = ws.getColumn(keys.length).letter;
@@ -303,10 +370,12 @@ const EXPORT = {
     return book('Finished-Goods-Inventory', 'Finished Goods Inventory', f, ['product', 'sku', 'size', 'customer', 'group', 'pack', 'pallets', 'loose', 'balance'], shown.map(i => { const p = i.pack_size > 0 ? +i.pack_size : 0, n = p ? Math.floor(i.balance / p) : null; return { product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, group: i.category, pack: p || null, pallets: n, loose: p ? i.balance - n * p : null, balance: +i.balance }; }));
   },
   async log() {      // Receive or Issue alone leaves out the columns that belong to the other
-    const by = Object.fromEntries(items.map(i => [i.sku, i])), l = (await store.every()).filter(m => !way || m.dir === way), skip = { IN: ['out', 'car', 'approved'], OUT: ['in', 'shift'] }[way] || [], name = { IN: 'Receive', OUT: 'Issue' }[way] || 'Transaction History';
-    return book(name.replace(' ', '-'), name, '', ['date', 'product', 'sku', 'customer', 'in', 'out', 'after', 'doc', 'lot', 'car', 'shift', 'approved', 'note', 'by'].filter(k => !skip.includes(k)), l.map(m => moveRow(m, by[m.sku])));
+    const by = Object.fromEntries(items.map(i => [i.sku, i])), l = (await store.every()).filter(m => !way || m.dir === way), skip = { IN: ['out', 'car', 'approved'], OUT: ['in', 'shift', 'lotm'] }[way] || [], name = { IN: 'Receive', OUT: 'Issue' }[way] || 'Transaction History';
+    return book(name.replace(' ', '-'), name, '', ['date', 'product', 'sku', 'customer', 'in', 'out', 'after', 'doc', 'lot', 'lotm', 'car', 'shift', 'approved', 'note', 'by'].filter(k => !skip.includes(k)), l.map(m => moveRow(m, by[m.sku])));
   },
-  async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'doc', 'lot', 'car', 'shift', 'approved', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
+  async fix() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawFixes(); return book('Correction-History', 'Correction History', '', ['date', 'product', 'sku', 'was', 'became', 'reason', 'first', 'fixer'], fixes.map(c => ({ date: day(c.by.move_date), product: by[c.was.sku]?.description, sku: c.was.sku, was: brief(c.was), became: c.now ? brief(c.now) : 'Cancelled', reason: c.by.reason, first: c.was.by_name, fixer: c.by.by_name }))); },
+  async dup() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawDups(); return book('Duplicate-Lots', 'Duplicate Lots', `Production month ${mY($('dmon').value)}`, ['product', 'sku', 'lotm', 'lot', 'date', 'note', 'by'], dups.flatMap(d => d.rows.map(m => ({ product: by[d.sku]?.description, sku: d.sku, lotm: mY(monthOf(m)), lot: runs(d.lots), date: day(m.move_date), note: brief(m), by: m.by_name || 'Excel' })))); },
+  async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'doc', 'lot', 'lotm', 'car', 'shift', 'approved', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
 };
 $('ways').onclick = e => { const b = e.target.closest('button'); if (b) { way = b.dataset.way; drawRows(); } };
 all('[data-xls]').forEach(b => b.onclick = async () => { b.disabled = true; try { await EXPORT[b.dataset.xls](); } catch (e) { toast(why(e)); } finally { b.disabled = false; } });
@@ -329,7 +398,7 @@ async function boot() {
     if (cloud) { $('who').hidden = false; $('who').innerHTML = `${esc(me.name)}<small>${flat('Sign Out', 'ออก', 'ထွက်ရန်')}</small>`; }
     if (!me.active) { $('wait').hidden = false; return; }
     await fresh(); if (cloud) drawBosses(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
-    setDir(null); show('scan', true); follow();
+    fillMonths('month'); fillMonths('dmon'); countDups(); setDir(null); show('scan', true); follow();
   } catch (e) { toast(why(e)); $('loading').innerHTML = two('Could not load the data. Refresh to try again', 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่', 'ဒေတာ ဖွင့်၍ မရပါ။ Refresh လုပ်ပြီး ထပ်ကြိုးစားပါ'); return; }
   finally { if (me !== undefined) $('loading').hidden = true; }
 }

@@ -8,17 +8,18 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 \i supabase/schema.sql
 insert into auth.users(id,email) values ('00000000-0000-0000-0000-00000000000a','a@x'),('00000000-0000-0000-0000-00000000000b','b@x'),('00000000-0000-0000-0000-00000000000c','c@x');
 update profiles set active=true, role=case email when 'a@x' then 'admin' else 'staff' end where email in ('a@x','b@x');
-insert into items(sku,opening,balance) values ('T1',100,100);
+insert into items(sku,opening,balance) values ('T1',100,100),('T2',0,0);
 create function pg_temp.fails(q text, want text) returns text language plpgsql as $$
 begin execute q; return 'FAIL no error: '||want; exception when others then
   return case when sqlerrm like '%'||want||'%' then 'ok   '||want else 'FAIL '||want||' got '||sqlerrm end; end $$;
 set role authenticated; set app.uid='00000000-0000-0000-0000-00000000000c';
-select case when count(*)=0 then 'ok   inactive user sees nothing' else 'FAIL inactive sees items' end from items;
+select case when count(*)=0 then 'ok   inactive user sees nothing' else 'FAIL inactive sees items' end from items where sku='T1';
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','IN',5)$$,'NOT_ALLOWED');
 select case when count(*)=0 then 'ok   no names for inactive' else 'FAIL names leak' end from approvers();
 set app.uid='00000000-0000-0000-0000-00000000000a';
 select set_user('00000000-0000-0000-0000-00000000000b','b','manager',true);
 select pg_temp.fails($$select set_user('00000000-0000-0000-0000-00000000000b','b','boss',true)$$,'profiles_role_check');
+select set_user('00000000-0000-0000-0000-00000000000b','b','staff',true);
 set app.uid='00000000-0000-0000-0000-00000000000b';
 select case when string_agg(a,',')='a' then 'ok   approvers are the admins' else 'FAIL approvers' end from approvers() a;
 select pg_temp.fails($$update items set balance=999$$,'permission denied');
@@ -29,15 +30,47 @@ select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','OUT',-5)$$,'BAD_
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','OUT',1.5)$$,'BAD_QTY');
 select 'out '||balance_after from post_move('11111111-1111-1111-1111-111111111111','T1','OUT',30);
 select case approved_by when 'Boss' then 'ok   approver kept' else 'FAIL approver' end from post_move('22222222-2222-2222-2222-222222222222','T1','OUT',1,p_approved=>' Boss ');
-select 'back '||balance_after from post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'22222222-2222-2222-2222-222222222222');
+select 'back '||balance_after from correct_move(gen_random_uuid(),'22222222-2222-2222-2222-222222222222','test');
 select 'retry '||balance_after from post_move('11111111-1111-1111-1111-111111111111','T1','OUT',30);
-select 'reverse '||dir||' '||balance_after from post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'11111111-1111-1111-1111-111111111111');
-select pg_temp.fails($$select post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'11111111-1111-1111-1111-111111111111')$$,'ALREADY_REVERSED');
+select pg_temp.fails($$select correct_move(gen_random_uuid(),'11111111-1111-1111-1111-111111111111',' ')$$,'NO_REASON');
+select 'reverse '||dir||' '||balance_after from correct_move(gen_random_uuid(),'11111111-1111-1111-1111-111111111111','test');
+select pg_temp.fails($$select correct_move(gen_random_uuid(),'11111111-1111-1111-1111-111111111111','test')$$,'ALREADY_REVERSED');
 select link_barcode('885','T1'); select pg_temp.fails($$select link_barcode('885','T1')$$,'CODE_USED');
-select case balance when 100 then 'ok   final 100' else 'FAIL '||balance end from items;
+select case balance when 100 then 'ok   final 100' else 'FAIL '||balance end from items where sku='T1';
+-- Lots and corrections, on an item of their own. b is a Storekeeper from here on.
+create function pg_temp.t(name text, good boolean) returns text language sql as $$ select case when good then 'ok   ' else 'FAIL ' end||name $$;
+create function pg_temp.u(n int) returns uuid language sql as $$ select ('aaaaaaaa-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
+set app.uid='00000000-0000-0000-0000-00000000000a'; select set_user('00000000-0000-0000-0000-00000000000b','b','staff',true); select set_user('00000000-0000-0000-0000-00000000000c','c','staff',true);
+set app.uid='00000000-0000-0000-0000-00000000000b';
+select pg_temp.t('month set for a Lot', lot_month=to_char(now() at time zone 'Asia/Yangon','YYYY-MM')) from post_move(pg_temp.u(1),'T2','IN',300,p_lot=>'7');
+select pg_temp.fails($$select post_move(gen_random_uuid(),'T2','IN',300,p_lot=>'07')$$,'DUP_LOT');
+select pg_temp.t('same number, another month', balance_after=600) from post_move(pg_temp.u(2),'T2','IN',300,p_lot=>'7',p_month=>'2020-01');
+select pg_temp.fails($$select post_move(gen_random_uuid(),'T2','IN',300,p_lot=>'7',p_month=>'2020-01')$$,'DUP_LOT');
+select pg_temp.fails($$select post_move(gen_random_uuid(),'T2','IN',300,p_lot=>'8',p_month=>'2020-13')$$,'BAD_MONTH');
+select pg_temp.t('allowed when said so', balance_after=650) from post_move(pg_temp.u(3),'T2','IN',50,p_lot=>'7',p_again=>true);
+select pg_temp.t('issue is not a Lot', balance_after=150 and lot_month='') from post_move(pg_temp.u(4),'T2','OUT',500,p_lot=>'7');
+select pg_temp.t('correct 300 to 250 though most is issued', balance_after=100 and corrects=pg_temp.u(1) and lot='7') from correct_move(pg_temp.u(11),pg_temp.u(1),'Wrong quantity',pg_temp.u(12),'IN',250,p_lot=>'7',p_again=>true);
+select pg_temp.t('retry counts once', balance_after=100 and id=pg_temp.u(12)) from correct_move(pg_temp.u(11),pg_temp.u(1),'Wrong quantity',pg_temp.u(12),'IN',250,p_lot=>'7',p_again=>true);
+select pg_temp.t('old entry kept, reason and name kept', count(*)=1) from moves o join moves r on r.reverses=o.id join moves n on n.corrects=o.id where o.id=pg_temp.u(1) and o.qty=300 and r.reason='Wrong quantity' and r.by_name='b' and r.dir='OUT' and n.qty=250;
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(12),'x',gen_random_uuid(),'IN',10)$$,'NOT_ENOUGH');
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(11),'x')$$,'BAD_REVERSE');
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',300,p_lot=>'7',p_month=>to_char(now() at time zone 'Asia/Yangon','YYYY-MM'))$$,'DUP_LOT');
+select pg_temp.t('a corrected entry can be corrected again', balance_after=130) from correct_move(gen_random_uuid(),pg_temp.u(12),'x',gen_random_uuid(),'IN',280,p_lot=>'9');
+select pg_temp.t('issue corrected', balance_after=30 and doc_no='G2') from correct_move(gen_random_uuid(),pg_temp.u(4),'x',gen_random_uuid(),'OUT',600,p_doc=>'G2');
+set app.uid='00000000-0000-0000-0000-00000000000c';
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',310,p_lot=>'1')$$,'NOT_YOURS');
+select pg_temp.fails($$select lot_in('1','1')$$,'permission denied'); select pg_temp.fails($$select check_entry('T2','IN',1,'','',false,null)$$,'permission denied');
+reset role; update moves set move_date=move_date-1 where id=pg_temp.u(2); set role authenticated; set app.uid='00000000-0000-0000-0000-00000000000b';
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',310,p_lot=>'1')$$,'NOT_YOURS');
+set app.uid='00000000-0000-0000-0000-00000000000a'; select set_user('00000000-0000-0000-0000-00000000000b','b','manager',true); set app.uid='00000000-0000-0000-0000-00000000000b';
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(3),'x')$$,'NOT_YOURS');
+set app.uid='00000000-0000-0000-0000-00000000000a';
+select pg_temp.t('Store Admin corrects any day', balance_after=40) from correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',310,p_lot=>'1');
+reset role; select pg_temp.t('T2 adds up', balance=(select sum(case dir when 'IN' then qty else -qty end) from moves where sku='T2')) from items where sku='T2';
+select pg_temp.t('Lot lists', lot_in('1-5, 9','03') and lot_in('01,39,40,37','40') and not lot_in('1-5, 9','6') and lot_in('A1','a1') and not lot_in('','1'));
 reset role; set role anon; select pg_temp.fails($$select * from items$$,'permission denied');
 reset role;
 \i private/seed_sm.sql
-select 'seed items '||count(*)||' total '||sum(balance) from items where sku<>'T1';
+select 'seed items '||count(*)||' total '||sum(balance) from items where sku not in ('T1','T2');
 select case when count(*)=0 then 'ok   balance = opening + moves' else 'FAIL mismatch '||count(*) end from (
- select i.sku from items i left join moves m using(sku) where i.sku<>'T1' group by i.sku having i.opening+coalesce(sum(case dir when 'IN' then qty else -qty end),0)<>i.balance) x;
+ select i.sku from items i left join moves m using(sku) where i.sku not in ('T1','T2') group by i.sku having i.opening+coalesce(sum(case dir when 'IN' then qty else -qty end),0)<>i.balance) x;

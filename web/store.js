@@ -3,6 +3,11 @@ const newId = () => crypto.randomUUID ? crypto.randomUUID() :
   '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; };
 
+// A Lot is known by its number and the month it was made. Entries from before that was recorded count in the month they were received.
+const monthOf = m => m.lot_month || m.move_date.slice(0, 7);
+const holds = (list, l) => String(list || '').split(/[,\s]+/).some(p => { const r = p.match(/^(\d+)-(\d+)$/); return r && /^\d+$/.test(l) ? +l >= +r[1] && +l <= +r[2] : /^\d+$/.test(p) && /^\d+$/.test(l) ? +p === +l : !!p && p.toLowerCase() === l.toLowerCase(); });
+const sameLot = (rows, lot, month, not) => lot ? rows.find(m => m.dir === 'IN' && m.qty > 0 && !m.reverses && m.id !== not && monthOf(m) === month && holds(m.lot, lot) && !rows.some(x => x.reverses === m.id)) : undefined;
+
 class TrialStore {
   trial = true;
   key = 'sm-stock-trial-v1';
@@ -24,22 +29,36 @@ class TrialStore {
   async recent() { return [...this.base, ...this.own.moves].slice(-300).reverse(); }
   async post(m) {
     const it = this.list.find(i => i.sku === m.sku); let { dir, qty } = m;
-    if (m.reverses) {
-      const o = this.own.moves.find(x => x.id === m.reverses);
-      if (!o || o.reverses) throw Error('BAD_REVERSE');
-      if (this.own.moves.some(x => x.reverses === o.id)) throw Error('ALREADY_REVERSED');
-      dir = o.dir === 'IN' ? 'OUT' : 'IN'; qty = o.qty;
-    }
+    if (dir === 'IN' && !m.again && sameLot(await this.card(m.sku), m.lot, m.lot_month)) throw Error('DUP_LOT');
     const bal = it.balance + (dir === 'IN' ? qty : -qty);
     if (dir === 'OUT' && bal < 0) throw Error('NOT_ENOUGH');
-    const row = { ...m, dir, qty, balance_after: bal, move_date: today(), created_at: new Date().toISOString(), by_name: 'Trial', source: 'app' };
-    this.own.moves.push(row);
-    try { this.save(); } catch { this.own.moves.pop(); throw Error('SAVE'); }
-    it.balance = bal; return row;
+    return this.add(it, bal, [this.row({ ...m, balance_after: bal })]);
   }
+  row(m) { const { again, ...r } = m; return { ...r, move_date: today(), created_at: new Date().toISOString(), by_name: 'Trial', source: 'app' }; }
+  add(it, bal, rows) {
+    const was = this.own.moves; this.own.moves = [...was, ...rows];
+    try { this.save(); } catch { this.own.moves = was; throw Error('SAVE'); }
+    it.balance = bal; return rows.at(-1);
+  }
+  async correct({ id, of, reason, next }) {      // the wrong entry stays: a reversal, then the right entry (or none: only cancelled)
+    const o = this.own.moves.find(x => x.id === of); if (!o || o.reverses) throw Error('BAD_REVERSE');
+    if (this.own.moves.some(x => x.reverses === of)) throw Error('ALREADY_REVERSED');
+    if (o.move_date !== today()) throw Error('NOT_YOURS');
+    const it = this.list.find(i => i.sku === o.sku), mid = it.balance - (o.dir === 'IN' ? o.qty : -o.qty), bal = next ? mid + (next.dir === 'IN' ? next.qty : -next.qty) : mid;
+    if (next?.dir === 'IN' && !next.again && sameLot(await this.card(o.sku), next.lot, next.lot_month, of)) throw Error('DUP_LOT');
+    if (bal < 0 && bal < it.balance) throw Error('NOT_ENOUGH');
+    const rows = [this.row({ id, sku: o.sku, dir: o.dir === 'IN' ? 'OUT' : 'IN', qty: o.qty, balance_after: mid, doc_no: o.doc_no, lot: o.lot, lot_month: o.lot_month, car_no: o.car_no, shift: o.shift, reason, reverses: of })];
+    if (next) rows.push(this.row({ ...next, sku: o.sku, balance_after: bal, reason, corrects: of }));
+    return this.add(it, bal, rows);
+  }
+  async fixes() { return pairs(this.own.moves.filter(m => m.reverses || m.corrects), this.own.moves); }
+  async receipts(from) { return [...this.base, ...this.own.moves].filter(m => m.move_date >= from); }
   async link(code, sku) { this.own.codes[code] = sku; this.save(); }
   reset() { localStorage.removeItem(this.key); }
 }
+
+// Corrections, newest first: what was entered, what took its place (nothing if only cancelled), who changed it and why.
+const pairs = (rows, olds) => { const was = Object.fromEntries(olds.map(m => [m.id, m])), now = Object.fromEntries(rows.filter(m => m.corrects).map(m => [m.corrects, m])); return rows.filter(m => m.reverses).reverse().map(by => ({ by, was: was[by.reverses], now: now[by.reverses] })).filter(c => c.was); };
 
 class CloudStore {
   constructor() { this.db = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, { auth: { flowType: 'pkce' } }); }
@@ -54,11 +73,19 @@ class CloudStore {
   items() { return this.ask(this.db.from('items').select('*').order('sku')); }
   async codes() { return Object.fromEntries((await this.ask(this.db.from('barcodes').select('code,sku'))).map(c => [c.code, c.sku])); }
   card(sku) { return this.ask(this.db.from('moves').select('*').eq('sku', sku).order('seq', { ascending: false }).limit(1000)); }
-  async every(sku) {      // oldest first, all of it: the database answers 1,000 rows at a time
-    const l = []; for (;;) { let q = this.db.from('moves').select('*').order('seq').limit(1000); if (l.length) q = q.gt('seq', l.at(-1).seq); if (sku) q = q.eq('sku', sku); const r = await this.ask(q); l.push(...r); if (r.length < 1000) return l; }
+  async every(sku, only = q => q) {      // oldest first, all of it: the database answers 1,000 rows at a time
+    const l = []; for (;;) { let q = only(this.db.from('moves').select('*')).order('seq').limit(1000); if (l.length) q = q.gt('seq', l.at(-1).seq); if (sku) q = q.eq('sku', sku); const r = await this.ask(q); l.push(...r); if (r.length < 1000) return l; }
   }
+  async fixes() {
+    const l = await this.every('', q => q.or('reverses.not.is.null,corrects.not.is.null')), ids = l.map(m => m.reverses).filter(Boolean), olds = [];
+    for (let n = 0; n < ids.length; n += 100) olds.push(...await this.ask(this.db.from('moves').select('*').in('id', ids.slice(n, n + 100))));
+    return pairs(l, olds);
+  }
+  receipts(from) { return this.every('', q => q.gte('move_date', from)); }
+  args(m) { return { p_dir: m.dir, p_qty: m.qty, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_approved: m.approved_by || '', p_month: m.lot_month || '', p_again: !!m.again }; }
+  correct({ id, of, reason, next }) { return this.ask(this.db.rpc('correct_move', { p_id: id, p_of: of, p_reason: reason, ...(next && { p_new: next.id, ...this.args(next) }) })); }
   recent() { return this.ask(this.db.from('moves').select('*').order('seq', { ascending: false }).limit(300)); }
-  post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, p_dir: m.dir ?? null, p_qty: m.qty ?? null, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_reverses: m.reverses || null, ...(m.approved_by && { p_approved: m.approved_by }) })); }
+  post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, ...this.args(m) })); }
   link(code, sku) { return this.ask(this.db.rpc('link_barcode', { p_code: code, p_sku: sku })); }
   users() { return this.ask(this.db.from('profiles').select('*').order('created_at')); }
   approvers() { return this.ask(this.db.rpc('approvers')); }
