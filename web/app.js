@@ -38,8 +38,14 @@ const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ?
 const qty = () => cur ? (cur.pack_size > 0 ? int('pal') * cur.pack_size : 0) + int('loose') : 0;
 const how = () => [cur.pack_size > 0 && int('pal') && `${fmt(int('pal'))} พาเลท × ${fmt(cur.pack_size)}`, int('loose') && (cur.pack_size > 0 ? `เศษ ${fmt(int('loose'))}` : `${fmt(int('loose'))} ชิ้น`)].filter(Boolean).join(' + ');
 const left = () => Number(cur.balance) + (dir === 'IN' ? 1 : -1) * qty();
+const cards = () => (cur.pack_size > 0 ? int('pal') : 0) + (int('loose') > 0 ? 1 : 0);       // a part pallet has its own card and Lot
+function lots() {                                   // receiving: first Lot + number of pallets = "371-375", as in the workbook
+  const t = $('lot').value.trim(), n = cards(), end = String(Number(t) + n - 1).padStart(t.length, '0');
+  return dir === 'IN' && cur.pack_size > 0 && /^\d{1,9}$/.test(t) && n > 1 ? `${t}-${end}` : t;
+}
+const lotNote = () => { const l = lots(), r = l.match(/^(\d+)-(\d+)$/), k = r ? r[2] - r[1] + 1 : 0; return !l ? '' : r && k !== cards() ? `Lot ${l} มี ${fmt(k)} พาเลท แต่ใส่ไว้ ${fmt(cards())}` : `Lot ${l}${r ? ` (${fmt(k)} พาเลท)` : ''}`; };
 function calc() {
-  if (!cur || !dir) return; const n = qty(), std = cur.pack_size > 0;
+  if (!cur || !dir) return; $('t-lot').textContent = dir === 'IN' && cur.pack_size > 0 ? 'Lot แรก (แอปรันต่อให้)' : 'Lot'; $('lots').textContent = Number.isNaN(cards()) ? '' : lotNote(); const n = qty(), std = cur.pack_size > 0;
   const bad = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : std && int('pal') > 99 ? 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น' : std && int('loose') >= cur.pack_size ? `เศษต้องน้อยกว่า 1 พาเลท (${fmt(cur.pack_size)} ชิ้น)` : !(n > 0) ? 'ใส่จำนวน' : left() < 0 && dir === 'OUT' ? `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น` : '';
   $('calc').innerHTML = bad ? esc(bad) : `= ${fmt(n)} ชิ้น`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false;
 }
@@ -157,13 +163,13 @@ async function undo(b) {
 }
 $('move').onsubmit = e => {                          // first show what will be saved, in full
   e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
-  $('s-dir').textContent = w; $('s-qty').textContent = `${fmt(n)} ชิ้น`; $('s-how').textContent = how(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; $('yes').textContent = `ยืนยัน${w}`;
+  $('s-dir').textContent = w; $('s-qty').textContent = `${fmt(n)} ชิ้น`; $('s-how').textContent = how(); $('s-lot').textContent = lotNote(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; $('yes').textContent = `ยืนยัน${w}`;
   $('entry').hidden = true; $('sure').hidden = false; $('sure').focus({ preventScroll: true }); $('item').scrollTop = 0;                          // not on the button: a stray Enter must not save
 };
 $('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; };
 $('yes').onclick = async () => {
   const n = qty(), d = dir; $('yes').disabled = true; $('err').textContent = '';
-  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), shift: v('shift'), note: v('note') };
+  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: lots(), car_no: v('car'), shift: v('shift'), note: v('note') };
   const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
   try { await post({ id: pending.id, ...body }); $('move').reset(); bal(); oddOpen(!(cur.pack_size > 0)); setDir(null); toast(`${d === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); }
   catch (x) { $('err').textContent = why(x); try { await fresh(); bal(); } catch {} calc(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; }
