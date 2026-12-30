@@ -84,3 +84,10 @@ label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";d
 #logo{height:42px;width:auto;flex:none;background:#fff;border-radius:6px;padding:2px}
 .named{--bar:70px}#company{display:block;font-size:12px;line-height:1.4;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:400px){header{gap:6px}#company{font-size:11px}h1 .th,h1 .my{font-size:11px}}
 #credit{margin:auto 0 0;padding:20px 12px 0;font-size:13px;line-height:1.5;color:var(--mute)}#credit .th,#credit .my{display:inline;font-size:12px}#credit .th::before,#credit .my::before{content:" · "}#credit b{display:block;font-size:15px;color:var(--ink)}
+/* workflow: one lane per job, steps joined by a line; down on a phone, across on a computer */
+#flow{display:grid;gap:16px}.lane{--c:var(--key);background:var(--bg);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:8px;padding:14px 16px 18px}.lane.IN{--c:var(--in)}.lane.OUT{--c:var(--out)}
+.lane h3{margin:0 0 14px;font-size:20px;color:var(--c)}.lane h3 .th,.lane h3 .my{color:inherit;font-size:14px}.lane ol{list-style:none;margin:0;padding:0;display:grid}
+.lane li{position:relative;display:grid;grid-template-columns:52px 1fr;gap:14px;padding-bottom:20px}.lane li:last-child{padding-bottom:0}.lane li:not(:last-child)::before{content:"";position:absolute;left:25px;top:52px;bottom:0;border-left:2px solid var(--c)}
+.pic{width:52px;height:52px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;position:relative}.pic svg{width:28px;height:28px}
+.lane b{font-weight:600}.lane b .th{color:var(--ink);font-size:14px}.lane b .my{color:var(--ink)}.lane p{margin:4px 0 0;font-size:14px;color:var(--mute)}
+@media(min-width:1000px){.lane ol{grid-auto-flow:column;grid-auto-columns:1fr;gap:16px}.lane li{grid-template-columns:1fr;gap:10px;padding:0;align-content:start}.lane li:not(:last-child)::before{left:52px;right:-16px;top:25px;bottom:auto;border:0;border-top:2px solid var(--c)}.lane.FIX ol{grid-auto-columns:calc((100% - 64px)/5)}#flow>button{justify-self:start;padding-inline:32px}}

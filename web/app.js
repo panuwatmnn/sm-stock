@@ -30,7 +30,7 @@ function setDir(d) {                                // null = not chosen yet: th
   calc();
 }
 // Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
-const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], label: ['labels', 'QR Labels'], users: ['users', 'Users'] };
+const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'] };
 const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
 function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
   try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
@@ -235,6 +235,31 @@ $('yes').onclick = async () => {
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+// Workflow page: the steps as the app really works. [picture, heading, what to do], each in English, Thai, Myanmar.
+const PIC = {
+  card: '<path d="M3 17h18M5 17v3M12 17v3M19 17v3M6 17V6h12v11M9 9h6M9 12h4"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
+  in: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>', out: '<path d="M12 14V3M7.5 7.5 12 3l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  type: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5.5-6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', back: '<path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/>',
+};
+const SCAN = ['scan', ['Scan the QR code', 'สแกน QR', 'QR ကို စကန်ဖတ်ပါ'], ['On the Product Card, with the phone or the handheld scanner', 'บน Product Card ใช้มือถือหรือเครื่องสแกน', 'Product Card ပေါ်ရှိ QR ကို ဖုန်း သို့မဟုတ် စကန်နာဖြင့်']];
+const FLOW = [
+  ['IN', ['Receive', 'รับเข้า', 'အဝင်'], [
+    ['card', ['Pallet arrives', 'ของมาถึงคลัง', 'ပါလက် ရောက်လာသည်'], ['Check that the Product Card is on it', 'ดูว่ามี Product Card ติดมาด้วย', 'Product Card ပါ၊ မပါ စစ်ပါ']], SCAN,
+    ['in', ['Tap Receive (+)', 'กด Receive (+)', 'Receive (+) ကို နှိပ်ပါ'], ['The green button', 'ปุ่มสีเขียว', 'အစိမ်းရောင် ခလုတ်']],
+    ['type', ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'], ['One Lot at a time. Check the quantity', 'ทีละ 1 Lot แล้วดูจำนวนให้ตรง', 'တစ်ကြိမ်လျှင် Lot တစ်ခု။ အရေအတွက်ကို စစ်ပါ']],
+    ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes up', 'ยอดในคลังเพิ่มขึ้น', 'လက်ကျန် တိုးလာမည်']]]],
+  ['OUT', ['Issue', 'จ่ายออก', 'အထွက်'], [
+    ['doc', ['Get the GIN / STN', 'รับเอกสาร GIN / STN', 'GIN / STN စာရွက် ယူပါ'], ['Pick the product it names', 'หยิบสินค้าให้ตรงกับเอกสาร', 'စာရွက်ပါ ပစ္စည်းကို ယူပါ']], SCAN,
+    ['out', ['Tap Issue (−)', 'กด Issue (−)', 'Issue (−) ကို နှိပ်ပါ'], ['The red button', 'ปุ่มสีแดง', 'အနီရောင် ခလုတ်']],
+    ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Add loose pieces, GIN / STN No. and Vehicle No.', 'ใส่เศษ เลขที่เอกสาร และทะเบียนรถ', 'အပို၊ စာရွက်အမှတ်နှင့် ယာဉ်အမှတ် ထည့်ပါ']],
+    ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes down', 'ยอดในคลังลดลง', 'လက်ကျန် လျော့သွားမည်']]]],
+  ['FIX', ['Entered it wrong?', 'บันทึกผิด?', 'မှားထည့်မိပါသလား?'], [
+    ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
+    ['list', ['Find the entry', 'หารายการที่ผิด', 'မှားသော စာရင်းကို ရှာပါ'], ['In the Stock Card, lower on the page', 'ในสต็อกการ์ด ด้านล่างของหน้า', 'စာမျက်နှာအောက်ပိုင်း စတော့ကတ်တွင်']],
+    ['back', ['Tap Reverse twice', 'กด Reverse 2 ครั้ง', 'Reverse ကို ၂ ကြိမ် နှိပ်ပါ'], ['Then enter it again correctly', 'แล้วบันทึกใหม่ให้ถูก', 'ပြီးလျှင် မှန်ကန်စွာ ပြန်ထည့်ပါ']]]],
+];
+$('flow').innerHTML = FLOW.map(([k, name, steps]) => `<section class="lane ${k}"><h3>${two(...name)}</h3><ol>${steps.map(([pic, head, what], n) => `<li><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${PIC[pic]}</svg></span><div><b><span class="no">${n + 1}.</span> ${two(...head)}</b><p>${two(...what)}</p></div></li>`).join('')}</ol></section>`).join('') + `<button type="button" class="main">${two('Start Scanning', 'เริ่มสแกน', 'စကန် စတင်ရန်')}</button>`;
+$('flow').querySelector('button').onclick = () => show('scan');
 // Company logo and name in the bar: only where config.js gives them (the public code carries neither).
 if (window.CONFIG.COMPANY) { $('company').textContent = window.CONFIG.COMPANY; $('company').hidden = false; document.documentElement.classList.add('named'); }
 if (window.CONFIG.DESIGNER) { $('credit').innerHTML = `${two('Designed by', 'ออกแบบโดย', 'ဒီဇိုင်းရေးဆွဲသူ')}<b>${esc(window.CONFIG.DESIGNER)}</b>`; $('credit').hidden = false; }
