@@ -10,6 +10,7 @@ const MSG = {
   ALREADY_REVERSED: ['Already corrected', 'รายการนี้ถูกแก้ไขไปแล้ว', 'ဤစာရင်းကို ပြင်ပြီးပါပြီ'], BAD_REVERSE: ['This entry cannot be corrected', 'รายการนี้แก้ไขไม่ได้', 'ဤစာရင်းကို ပြင်၍ မရပါ'],
   BAD_QTY: ['Invalid quantity', 'จำนวนไม่ถูกต้อง', 'အရေအတွက် မမှန်ပါ'], CODE_USED: ['This code belongs to another product', 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', 'ဤကုဒ်ကို အခြားပစ္စည်းတွင် သုံးထားပါသည်'],
   LOGIN: ['Sign-in failed. Check the email and password', 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน', 'ဝင်ရောက်၍ မရပါ။ အီးမေးလ်နှင့် စကားဝှက်ကို စစ်ပါ'], SAVE: ['This browser cannot save data', 'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้', 'ဤဘရောက်ဇာတွင် ဒေတာ သိမ်း၍ မရပါ'],
+  NOT_CONFIRMED: ['This email is not confirmed yet. Tell the Store Admin', 'บัญชีนี้ยังไม่ได้ยืนยันอีเมล แจ้ง Store Admin', 'ဤအီးမေးလ်ကို အတည်မပြုရသေးပါ။ Store Admin ကို ပြောပါ'],
   NO_MAIL: ['The email could not be sent. Tell the Store Admin', 'ส่งอีเมลไม่สำเร็จ แจ้ง Store Admin', 'အီးမေးလ် ပို့၍ မရပါ။ Store Admin ကို ပြောပါ'], TOO_MANY: ['Too many requests. Wait a while and try again', 'ขอบ่อยเกินไป รอสักพักแล้วลองใหม่', 'အကြိမ်များလွန်းသည်။ ခဏစောင့်ပြီး ထပ်ကြိုးစားပါ'],
   BAD_LINK: ['This link has expired or was already used. Ask for a new one', 'ลิงก์นี้หมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่ได้เลย', 'ဤလင့်ခ် သက်တမ်းကုန်သွားပြီ သို့မဟုတ် သုံးပြီးပါပြီ။ လင့်ခ်အသစ် တောင်းပါ'],
   WRONG_PASS: ['The current password is not correct', 'รหัสผ่านเดิมไม่ถูกต้อง', 'လက်ရှိ စကားဝှက် မမှန်ပါ'], SAME_PASS: ['Use a password different from the current one', 'รหัสผ่านใหม่ต้องไม่ซ้ำกับของเดิม', 'လက်ရှိ စကားဝှက်နှင့် မတူသည်ကို သုံးပါ'],
@@ -391,7 +392,8 @@ const EXPORT = {
 $('ways').onclick = e => { const b = e.target.closest('button'); if (b) { way = b.dataset.way; drawRows(); } };
 all('[data-xls]').forEach(b => b.onclick = async () => { b.disabled = true; try { await EXPORT[b.dataset.xls](); } catch (e) { toast(why(e)); } finally { b.disabled = false; } });
 $('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'off' ? 'staff' : r, active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
-$('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
+$('s-see').onchange = () => $('password').type = $('s-see').checked ? 'text' : 'password';
+$('login').onsubmit = async e => { e.preventDefault(); $('s-err').textContent = ''; try { await store.login($('email').value.trim(), $('password').value); $('password').value = ''; $('s-see').checked = false; $('s-see').onchange(); boot(); } catch (x) { $('s-err').innerHTML = say(why(x)); } };
 // Forgot password: the answer is the same whether or not the email has an account, so nobody can test addresses.
 const lost = (o, m) => { $('login').hidden = o; $('lost').hidden = !o; $('l-msg').className = m ? 'bad' : ''; $('l-msg').innerHTML = m ? say(m) : ''; if (o) { $('l-mail').value = $('email').value; $('l-mail').focus(); } };
 $('forgot').onclick = () => lost(true); $('l-back').onclick = () => lost(false);

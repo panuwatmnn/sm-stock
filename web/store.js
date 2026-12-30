@@ -68,7 +68,7 @@ class CloudStore {
     const { data } = await this.db.auth.getSession(); if (!data.session) return null;
     return this.ask(this.db.from('profiles').select('*').eq('id', data.session.user.id).single());
   }
-  async login(email, password) { const { error } = await this.db.auth.signInWithPassword({ email, password }); if (error) throw Error('LOGIN'); }
+  async login(email, password) { const { error } = await this.db.auth.signInWithPassword({ email, password }); if (error) throw Error(error.code === 'email_not_confirmed' ? 'NOT_CONFIRMED' : error.status === 429 ? 'TOO_MANY' : error.status === 400 ? 'LOGIN' : error.message); }
   async github() { const { error } = await this.db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } }); if (error) throw Error('LOGIN'); }
   async password(old, now) {       // the current password first: a phone may be left signed in
     if (old !== null) {               // null: came from the link in the email
