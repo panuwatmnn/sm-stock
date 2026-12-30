@@ -237,14 +237,14 @@ $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; cal
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
 // Workflow page: the steps as the app really works. [picture, heading, what to do], each in English, Thai, Myanmar.
 const PIC = {
-  card: '<path d="M3 17h18M5 17v3M12 17v3M19 17v3M6 17V6h12v11M9 9h6M9 12h4"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
   in: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>', out: '<path d="M12 14V3M7.5 7.5 12 3l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   type: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5.5-6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', back: '<path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/>',
 };
 const SCAN = ['scan', ['Scan the QR code', 'สแกน QR', 'QR ကို စကန်ဖတ်ပါ'], ['On the Product Card, with the phone or the handheld scanner', 'บน Product Card ใช้มือถือหรือเครื่องสแกน', 'Product Card ပေါ်ရှိ QR ကို ဖုန်း သို့မဟုတ် စကန်နာဖြင့်']];
 const FLOW = [
   ['IN', ['Receive', 'รับเข้า', 'အဝင်'], [
-    ['card', ['Pallet arrives', 'ของมาถึงคลัง', 'ပါလက် ရောက်လာသည်'], ['Check that the Product Card is on it', 'ดูว่ามี Product Card ติดมาด้วย', 'Product Card ပါ၊ မပါ စစ်ပါ']], SCAN,
+    ['doc', ['Get the Finished Goods Transfer', 'รับเอกสาร Finished Goods Transfer', 'Finished Goods Transfer စာရွက် ယူပါ'], ['From Production. Check that it matches the pallet', 'จาก Production แล้วเทียบกับของบนพาเลทให้ตรง', 'ထုတ်လုပ်ရေးဌာနမှ။ ပါလက်နှင့် ကိုက်ညီမှု စစ်ပါ']], SCAN,
     ['in', ['Tap Receive (+)', 'กด Receive (+)', 'Receive (+) ကို နှိပ်ပါ'], ['The green button', 'ปุ่มสีเขียว', 'အစိမ်းရောင် ခလုတ်']],
     ['type', ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'], ['One Lot at a time. Check the quantity', 'ทีละ 1 Lot แล้วดูจำนวนให้ตรง', 'တစ်ကြိမ်လျှင် Lot တစ်ခု။ အရေအတွက်ကို စစ်ပါ']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes up', 'ยอดในคลังเพิ่มขึ้น', 'လက်ကျန် တိုးလာမည်']]]],
