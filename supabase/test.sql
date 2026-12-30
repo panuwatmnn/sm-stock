@@ -63,7 +63,7 @@ select pg_temp.t('production date corrected', made_on='2020-01-06') from correct
 select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(23),'x',gen_random_uuid(),'OUT',1,p_made=>current_date+2)$$,'BAD_MADE');
 select pg_temp.t('reversal keeps the date', made_on='2020-01-05') from moves where id=pg_temp.u(22);
 select pg_temp.t('cancelled, stock back', balance_after=30) from correct_move(gen_random_uuid(),pg_temp.u(23),'x');
-select pg_temp.t('not for a receive', made_on is null) from post_move(pg_temp.u(24),'T2','IN',1,p_lot=>'77',p_made=>'2020-01-05');
+select pg_temp.t('kept for a receive too', made_on='2020-01-05') from post_move(pg_temp.u(24),'T2','IN',1,p_lot=>'77',p_made=>'2020-01-05');
 select pg_temp.t('put back', balance_after=30) from correct_move(gen_random_uuid(),pg_temp.u(24),'x');
 set app.uid='00000000-0000-0000-0000-00000000000c';
 select pg_temp.t('another person may correct, by name', by_name='c' and balance_after=31) from correct_move(pg_temp.u(31),pg_temp.u(2),'x',pg_temp.u(32),'IN',301,p_lot=>'1');

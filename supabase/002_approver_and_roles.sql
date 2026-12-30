@@ -5,7 +5,7 @@ alter table public.profiles add constraint profiles_role_check check (role in ('
 alter table public.items add column if not exists lot_size numeric not null default 0;   -- pieces per Lot
 alter table public.moves add column if not exists approved_by text not null default '';
 alter table public.moves add column if not exists lot_month text not null default '';          -- YYYY-MM the Lot was made
-alter table public.moves add column if not exists made_on date;                                 -- production date of the goods issued
+alter table public.moves add column if not exists made_on date;                                 -- production date of the goods
 alter table public.moves add column if not exists reason text not null default '';             -- why an entry was corrected
 alter table public.moves add column if not exists corrects uuid unique references public.moves; -- the wrong entry this one takes the place of
 drop function if exists public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid);
@@ -54,7 +54,7 @@ begin
   update public.items set balance = bal where sku = p_sku;
   insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, created_by, by_name)
   values (p_id, p_sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-    left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, auth.uid(), (select name from public.profiles where id = auth.uid()))
+    left(trim(coalesce(p_approved,'')), 80), p_made, auth.uid(), (select name from public.profiles where id = auth.uid()))
   returning * into mv;
   return mv;
 end $$;
@@ -90,7 +90,7 @@ begin
   if p_new is not null then
     insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, reason, corrects, created_by, by_name)
     values (p_new, org.sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-      left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, left(trim(p_reason), 200), p_of, me.id, me.name)
+      left(trim(coalesce(p_approved,'')), 80), p_made, left(trim(p_reason), 200), p_of, me.id, me.name)
     returning * into mv;
   end if;
   return mv;

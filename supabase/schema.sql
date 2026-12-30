@@ -19,7 +19,7 @@ create table public.moves (
   doc_no text not null default '', lot text not null default '', car_no text not null default '',
   shift text not null default '', note text not null default '', approved_by text not null default '',
   lot_month text not null default '',             -- YYYY-MM the Lot was made: Lot numbers start again every month
-  made_on date,                                   -- production date of the goods issued
+  made_on date,                                   -- production date of the goods
   reason text not null default '',                -- why an entry was corrected
   corrects uuid unique references public.moves,   -- the wrong entry this one takes the place of
   reverses uuid unique references public.moves,   -- unique: an entry can be reversed only once
@@ -81,7 +81,7 @@ begin
   update public.items set balance = bal where sku = p_sku;
   insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, created_by, by_name)
   values (p_id, p_sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-    left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, auth.uid(), (select name from public.profiles where id = auth.uid()))
+    left(trim(coalesce(p_approved,'')), 80), p_made, auth.uid(), (select name from public.profiles where id = auth.uid()))
   returning * into mv;
   return mv;
 end $$;
@@ -117,7 +117,7 @@ begin
   if p_new is not null then
     insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, reason, corrects, created_by, by_name)
     values (p_new, org.sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-      left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, left(trim(p_reason), 200), p_of, me.id, me.name)
+      left(trim(coalesce(p_approved,'')), 80), p_made, left(trim(p_reason), 200), p_of, me.id, me.name)
     returning * into mv;
   end if;
   return mv;
