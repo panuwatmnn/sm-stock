@@ -59,7 +59,7 @@ begin
   return mv;
 end $$;
 -- Correct an entry without deleting it: a reversal, then (unless it is only cancelled: p_new is null) the right entry, both or neither.
--- A Storekeeper: own entries, on the same day. A Store Admin: any entry made in the app. A Manager: none.
+-- Everyone with access may correct any entry made in the app; who did it, when and why is always kept.
 create function public.correct_move(p_id uuid, p_of uuid, p_reason text, p_new uuid default null, p_dir text default null, p_qty numeric default null, p_doc text default '',
   p_lot text default '', p_car text default '', p_shift text default '', p_note text default '', p_approved text default '', p_month text default '', p_again boolean default false, p_made date default null)
 returns public.moves language plpgsql security definer set search_path = '' as $$
@@ -74,7 +74,6 @@ begin
     select * into mv from public.moves where id = coalesce(p_new, p_id); return mv;
   end if;
   if exists (select 1 from public.moves where reverses = p_of) then raise exception 'ALREADY_REVERSED'; end if;
-  if me.role <> 'admin' and not (me.role = 'staff' and org.created_by = me.id and org.move_date = d) then raise exception 'NOT_YOURS'; end if;
   if trim(coalesce(p_reason,'')) = '' then raise exception 'NO_REASON'; end if;
   mid := it.balance - case org.dir when 'IN' then org.qty else -org.qty end; bal := mid;
   if p_new is not null then

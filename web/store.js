@@ -43,7 +43,6 @@ class TrialStore {
   async correct({ id, of, reason, next }) {      // the wrong entry stays: a reversal, then the right entry (or none: only cancelled)
     const o = this.own.moves.find(x => x.id === of); if (!o || o.reverses) throw Error('BAD_REVERSE');
     if (this.own.moves.some(x => x.reverses === of)) throw Error('ALREADY_REVERSED');
-    if (o.move_date !== today()) throw Error('NOT_YOURS');
     const it = this.list.find(i => i.sku === o.sku), mid = it.balance - (o.dir === 'IN' ? o.qty : -o.qty), bal = next ? mid + (next.dir === 'IN' ? next.qty : -next.qty) : mid;
     if (next?.dir === 'IN' && !next.again && sameLot(await this.card(o.sku), next.lot, next.lot_month, of)) throw Error('DUP_LOT');
     if (bal < 0 && bal < it.balance) throw Error('NOT_ENOUGH');

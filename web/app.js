@@ -17,7 +17,7 @@ const MSG = {
   WRONG_PASS: ['The current password is not correct', 'รหัสผ่านเดิมไม่ถูกต้อง', 'လက်ရှိ စကားဝှက် မမှန်ပါ'], SAME_PASS: ['Use a password different from the current one', 'รหัสผ่านใหม่ต้องไม่ซ้ำกับของเดิม', 'လက်ရှိ စကားဝှက်နှင့် မတူသည်ကို သုံးပါ'],
   WEAK_PASS: ['Too easy to guess. Use 8 characters or more, with letters and numbers', 'เดาง่ายเกินไป ใช้ 8 ตัวขึ้นไป มีทั้งตัวอักษรและตัวเลข', 'ခန့်မှန်းရ လွယ်လွန်းသည်။ စာလုံးနှင့် ဂဏန်းပါသော ၈ လုံးနှင့်အထက် သုံးပါ'], NOT_SAME: ['The two new passwords are not the same', 'รหัสผ่านใหม่สองช่องไม่ตรงกัน', 'စကားဝှက်အသစ် နှစ်ခု မတူပါ'],
   DUP_LOT: ['This Lot was already received', 'Lot นี้รับเข้าไปแล้ว', 'ဤ Lot ကို လက်ခံပြီးပါပြီ'], NO_REASON: ['Choose the reason', 'เลือกเหตุผลที่แก้', 'အကြောင်းရင်းကို ရွေးပါ'],
-  NOT_YOURS: ['Only your own entry, on the same day. Ask the Store Admin', 'แก้ได้เฉพาะรายการของตัวเองภายในวันนั้น ให้ Store Admin แก้ให้', 'မိမိစာရင်းကို ထိုနေ့အတွင်းသာ ပြင်နိုင်သည်။ Store Admin ကို ပြောပါ'],
+  NOT_YOURS: ['The database needs its update first. Tell the Store Admin', 'ต้องอัปเดตฐานข้อมูลใน Supabase ก่อน แจ้ง Store Admin', 'ဒေတာဘေ့စ်ကို အရင် အပ်ဒိတ်လုပ်ရမည်။ Store Admin ကို ပြောပါ'],
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
 };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : ['Connection failed. Try again', 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'ချိတ်ဆက်၍ မရပါ။ ထပ်ကြိုးစားပါ']; };
@@ -96,7 +96,7 @@ const mark = m => m.reverses ? flat('Reversal', 'รายการกลับ'
 function drawRows() {
   all('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.way === way));
   const by = Object.fromEntries(items.map(i => [i.sku, i]));
-  const undone = new Set(logRows.map(m => m.reverses).filter(Boolean)); $('log-why').innerHTML = noFix(logRows, undone);
+  const undone = new Set(logRows.map(m => m.reverses).filter(Boolean)); $('log-why').innerHTML = noFix(logRows);
   $('log').innerHTML = logRows.filter(m => !way || m.dir === way).map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([mark(m), m.doc_no, lotText(m), m.by_name || (m.source !== 'app' && 'Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'In' : 'Out'} ${fmt(m.qty)}<small>${m.dir === 'IN' ? 'รับ · အဝင်' : 'จ่าย · အထွက်'}</small></span></button>${canFix(m, undone) ? fixBtns(m, m.sku) : ''}</li>`).join('') || `<li><p>${two('No transactions yet', 'ยังไม่มีรายการ', 'စာရင်း မရှိသေးပါ')}</p></li>`;
 }
 const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.source === 'app' && m.created_at ? ' ' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; return `${d}/${mo}/${y}${t}`; };
@@ -139,7 +139,7 @@ async function openItem(sku, quiet) {
 const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>pcs.<i class="th">ชิ้นคงเหลือ</i><i class="my" lang="my">လက်ကျန် (ခု)</i></small>`;
 async function drawCard() {
   const sku = cur.sku; let r; try { r = await store.card(sku); } catch (e) { $('err').innerHTML = say(why(e)); return; }
-  if (cur?.sku !== sku) return; cardRows = r; const undone = new Set(r.map(m => m.reverses).filter(Boolean)); $('card-why').innerHTML = noFix(r, undone);
+  if (cur?.sku !== sku) return; cardRows = r; const undone = new Set(r.map(m => m.reverses).filter(Boolean)); $('card-why').innerHTML = noFix(r);
   $('card').innerHTML = r.map(m => `<tr${undone.has(m.id) || m.reverses ? ' class="old"' : ''}><td>${when(m)}${canFix(m, undone) ? fixBtns(m, '') : ''}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([mark(m), m.reason && flat(...whyText(m.reason).filter(Boolean)), m.doc_no, lotText(m), m.made_on && 'Made ' + mY(m.made_on), m.car_no, m.shift, m.note, m.approved_by && 'Approved by ' + m.approved_by, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ` <span class="tag">${r.some(x => x.corrects === m.id) ? flat('Corrected', 'แก้ไขแล้ว', 'ပြင်ပြီး') : flat('Cancelled', 'ยกเลิกแล้ว', 'ပယ်ဖျက်ပြီး')}</span>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>${two('Opening', 'ยอดยกมา', 'စဖွင့်လက်ကျန်')}</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
 }
 async function took(sku, p) { const row = await p, it = items.find(i => i.sku === sku); it.balance = Number(row.balance_after); return row; }
@@ -241,7 +241,7 @@ const diff = (a, b) => FIELD.filter(([k]) => String(a[k] ?? '') !== String(b[k] 
 const show1 = (k, v) => !v ? '–' : k === 'qty' ? fmt(v) : k === 'dir' ? WAY[v][0] : k === 'lot_month' || k === 'made_on' ? mY(v) : v;
 const diffHtml = (a, b) => diff(a, b).map(([k, ...t]) => `<p class="diff"><span>${two(...t)}</span><span><s>${esc(show1(k, a[k]))}</s> → <b>${esc(show1(k, b[k]))}</b></span></p>`).join('');
 const brief = m => [WAY[m.dir][0], `${fmt(m.qty)} pcs.`, lotText(m), m.doc_no].filter(Boolean).join(' · ');
-const canFix = (m, undone) => m.source === 'app' && !m.reverses && !undone.has(m.id) && (me.role === 'admin' || me.role === 'staff' && (!cloud || m.created_by === me.id) && m.move_date === today());
+const canFix = (m, undone) => m.source === 'app' && !m.reverses && !undone.has(m.id);      // everyone may; the name of who did it is always kept
 const val = i => $(i).closest('label').hidden ? '' : $(i).value.trim();
 const filled = () => ({ dir, qty: qty(), doc_no: val('doc'), lot: val('lot'), lot_month: val('lot') ? val('month') : '', car_no: val('car'), made_on: val('made'), approved_by: dir === 'OUT' && fixing?.approved_by || '', shift: val('shift'), note: $('note').value.trim() });
 const fixBtns = (m, of) => `<span class="fixes"><button type="button" data-fix="${esc(m.id)}" data-of="${esc(of)}">${two('Correct', 'แก้ไข', 'ပြင်ရန်')}</button><button type="button" data-void="${esc(m.id)}" data-of="${esc(of)}">${two('Cancel', 'ยกเลิก', 'ပယ်ဖျက်ရန်')}</button></span>`;
@@ -250,11 +250,8 @@ async function fixOne(id, sku, gone) {                     // from the Stock Car
   if (canFix(m, new Set(cardRows.map(x => x.reverses).filter(Boolean)))) { startFix(m); if (gone) fixWay(true); } else toast(MSG.ALREADY_REVERSED);
 }
 // Says why entries have no Correct button, so nobody looks for one.
-function noFix(rows, undone) {
-  const l = rows.filter(m => !m.reverses && !undone.has(m.id) && !canFix(m, undone)), app = l.some(m => m.source === 'app');
-  return app && me.role === 'manager' ? two('A Manager can look but not correct. Ask the Store Admin to correct an entry', 'สิทธิ์ Manager ดูได้อย่างเดียว ถ้าต้องแก้รายการ ให้ Store Admin แก้', 'Manager သည် ကြည့်ရုံသာ ရသည်။ ပြင်ရန် Store Admin ကို ပြောပါ')
-    : app ? two('You can correct your own entries of today. For any other, ask the Store Admin', 'แก้ได้เฉพาะรายการที่คุณคีย์เองวันนี้ รายการอื่นให้ Store Admin แก้', 'ယနေ့ မိမိထည့်သော စာရင်းကိုသာ ပြင်နိုင်သည်။ အခြားစာရင်းများကို Store Admin အား ပြောပါ')
-    : l.length ? two('Entries from the Excel file cannot be corrected here', 'รายการที่มาจากไฟล์ Excel แก้ในแอปไม่ได้', 'Excel ဖိုင်မှ စာရင်းများကို ဤနေရာတွင် ပြင်၍ မရပါ') : '';
+function noFix(rows) {
+  return rows.some(m => m.source !== 'app') ? two('Entries from the Excel file cannot be corrected here', 'รายการที่มาจากไฟล์ Excel แก้ในแอปไม่ได้', 'Excel ဖိုင်မှ စာရင်းများကို ဤနေရာတွင် ပြင်၍ မရပါ') : '';
 }
 function startFix(m) {
   if (!m) return; $('toast').textContent = ''; fixing = m; $('move').reset(); fillMonths('month', m.lot_month); $('err').textContent = ''; setDir(m.dir);
@@ -343,13 +340,13 @@ const FLOW = [
     ['check', ['Really another pallet: tick the box', 'เป็นของอีกพาเลทจริง ให้ติ๊กยืนยัน', 'တကယ် အခြားပါလက်ဖြစ်လျှင် အမှန်ခြစ်ပါ'], ['Then Review and Confirm. It stays listed in Duplicate Lots', 'แล้วตรวจสอบและยืนยัน รายการจะอยู่ในเมนู Lot ซ้ำ', 'ထို့နောက် စစ်ဆေး၍ အတည်ပြုပါ။ Duplicate Lots တွင် ပြနေမည်']]]],
   ['FIX', ['Correct a Receive', 'แก้ไขรับเข้า', 'အဝင်စာရင်း ပြင်ရန်'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
-    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card. Your own entry, today only. Older: tell the Store Admin', 'ในสต็อกการ์ด แก้ได้เฉพาะรายการของตัวเองวันนี้ ถ้าเก่ากว่านั้นแจ้ง Store Admin', 'စတော့ကတ်တွင်။ မိမိ၏ ယနေ့စာရင်းသာ။ ဟောင်းလျှင် Store Admin ကို ပြောပါ']],
+    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card or Transaction History. Your name is recorded', 'ในสต็อกการ์ดหรือประวัติรายการ ระบบบันทึกชื่อคนแก้ไว้', 'စတော့ကတ် သို့မဟုတ် စာရင်းမှတ်တမ်းတွင်။ ပြင်သူ၏ အမည်ကို မှတ်တမ်းတင်သည်']],
     ['doc', ['Choose the reason', 'เลือกเหตุผล', 'အကြောင်းရင်း ရွေးပါ'], ['Wrong product: tap Cancel instead, then scan the right one', 'ผิดสินค้า: กด "ยกเลิก" แทน แล้วสแกนสินค้าที่ถูก', 'ပစ္စည်းမှားလျှင် Cancel ကို နှိပ်ပြီး အမှန်ကို စကန်ဖတ်ပါ']],
     ['type', ['Fix only what is wrong', 'แก้เฉพาะช่องที่ผิด', 'မှားသည်ကိုသာ ပြင်ပါ'], ['Lot No., Production Month, quantity or Shift', 'เลข Lot เดือนผลิต จำนวน หรือกะ', 'Lot အမှတ်၊ ထုတ်လုပ်သည့်လ၊ အရေအတွက် သို့မဟုတ် အဆိုင်း']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The old entry is kept. See Correction History', 'รายการเดิมไม่หาย ดูได้ที่ประวัติการแก้ไข', 'စာရင်းဟောင်း မပျောက်ပါ။ ပြင်ဆင်မှု မှတ်တမ်းတွင် ကြည့်ပါ']]]],
   ['FIX', ['Correct an Issue', 'แก้ไขจ่ายออก', 'အထွက်စာရင်း ပြင်ရန်'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
-    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card. Your own entry, today only. Older: tell the Store Admin', 'ในสต็อกการ์ด แก้ได้เฉพาะรายการของตัวเองวันนี้ ถ้าเก่ากว่านั้นแจ้ง Store Admin', 'စတော့ကတ်တွင်။ မိမိ၏ ယနေ့စာရင်းသာ။ ဟောင်းလျှင် Store Admin ကို ပြောပါ']],
+    ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card or Transaction History. Your name is recorded', 'ในสต็อกการ์ดหรือประวัติรายการ ระบบบันทึกชื่อคนแก้ไว้', 'စတော့ကတ် သို့မဟုတ် စာရင်းမှတ်တမ်းတွင်။ ပြင်သူ၏ အမည်ကို မှတ်တမ်းတင်သည်']],
     ['doc', ['Choose the reason', 'เลือกเหตุผล', 'အကြောင်းရင်း ရွေးပါ'], ['Wrong product: tap Cancel instead, then scan the right one', 'ผิดสินค้า: กด "ยกเลิก" แทน แล้วสแกนสินค้าที่ถูก', 'ပစ္စည်းမှားလျှင် Cancel ကို နှိပ်ပြီး အမှန်ကို စကန်ဖတ်ပါ']],
     ['type', ['Fix only what is wrong', 'แก้เฉพาะช่องที่ผิด', 'မှားသည်ကိုသာ ပြင်ပါ'], ['Pallets, Production Date, Lot No., GIN / STN No. or Vehicle No.', 'จำนวนพาเลท วันที่ผลิต เลข Lot เลขที่เอกสาร หรือทะเบียนรถ', 'ပါလက်၊ ထုတ်လုပ်သည့်ရက်၊ Lot အမှတ်၊ GIN / STN အမှတ် သို့မဟုတ် ယာဉ်အမှတ်']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The old entry is kept. See Correction History', 'รายการเดิมไม่หาย ดูได้ที่ประวัติการแก้ไข', 'စာရင်းဟောင်း မပျောက်ပါ။ ပြင်ဆင်မှု မှတ်တမ်းတွင် ကြည့်ပါ']]]],
