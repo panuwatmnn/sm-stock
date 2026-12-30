@@ -235,6 +235,9 @@ $('yes').onclick = async () => {
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+// Company logo and name in the bar: only where config.js gives them (the public code carries neither).
+if (window.CONFIG.COMPANY) { $('company').textContent = window.CONFIG.COMPANY; $('company').hidden = false; document.documentElement.classList.add('named'); }
+if (window.CONFIG.LOGO) { $('logo').onload = () => { $('logo').hidden = false; }; $('logo').src = window.CONFIG.LOGO; }
 // Day / night: follows the device until someone picks; the pick is kept on this device.
 const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (document.documentElement.dataset.theme || (device.matches ? 'dark' : 'light')) === 'dark';
 function drawTheme() { const n = night(), b = $('theme'); b.classList.toggle('night', n); b.title = n ? 'Day mode · โหมดกลางวัน · နေ့မုဒ်' : 'Night mode · โหมดกลางคืน · ညမုဒ်'; b.setAttribute('aria-label', b.title); }
