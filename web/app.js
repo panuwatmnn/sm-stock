@@ -47,18 +47,27 @@ addEventListener('popstate', follow);
 const menu = o => { document.body.classList.toggle('menu', o); $('menu').setAttribute('aria-expanded', o); $('shade').hidden = !o; if (o) document.querySelector('nav [aria-current]')?.focus(); };   // the drawer on a phone; on a computer the menu is always open
 $('menu').onclick = () => menu(!document.body.classList.contains('menu')); $('shade').onclick = () => menu(false); addEventListener('keydown', e => e.key === 'Escape' && document.body.classList.contains('menu') && (menu(false), $('menu').focus()));
 function show(v, quiet) {
-  if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · SM Stock`;
+  if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · Finished Goods Stock`;
   view = v; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   ({ items: drawStock, log: drawLog, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
 }
 const pallets = i => { const n = i.pack_size > 0 ? Math.floor(i.balance / i.pack_size) : 0, r = i.balance - n * i.pack_size; return n ? `${fmt(n)} pallet${n > 1 ? 's' : ''}${r ? ` + ${fmt(r)}` : ''}` : ''; };
+const sizeKey = i => String(i.type_size || '').toLowerCase().replace(/[\s.]/g, '').replace(/litres?$/, 'lit');      // "1 Lb. Round" and "1LB. Round" are one size
+const inCat = i => !cat || i.category === cat, isCust = i => !$('cust').value || i.customer === $('cust').value, isSize = i => !$('size').value || sizeKey(i) === $('size').value;
+// Each list offers only what exists with the other choices; a choice that no longer exists goes back to All.
+function choices() {
+  const fill = (id, all, l, key, name) => { const m = new Map(); l.forEach(i => key(i) && !m.has(key(i)) && m.set(key(i), name(i))); const was = $(id).value; $(id).innerHTML = `<option value="">${all}</option>` + [...m].sort((a, b) => a[1].localeCompare(b[1], 'en', { numeric: true })).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join(''); $(id).value = m.has(was) ? was : ''; };
+  const g = items.filter(inCat); if (!g.some(i => isCust(i) && isSize(i))) $('size').value = '';
+  fill('cust', 'All · ทุกลูกค้า · အားလုံး', g.filter(isSize), i => i.customer, i => i.customer); fill('size', 'All · ทุกขนาด · အားလုံး', g.filter(isCust), sizeKey, i => i.type_size);
+}
 function drawItems() {                              // the dashboard: totals, today, then each item with a bar
   const total = l => l.reduce((a, i) => a + i.balance, 0), names = [...new Set(items.map(i => i.category).filter(Boolean))];
   if (!names.includes(cat)) cat = '';
   const has = fmt(items.filter(i => i.balance > 0).length), of = fmt(items.length); $('t-all').textContent = `${fmt(total(items))} pcs.`; $('t-more').innerHTML = two(`${has} of ${of} products in stock`, `มีของ ${has} จาก ${of} สินค้า`, `ပစ္စည်း ${of} မျိုးအနက် ${has} မျိုး လက်ကျန်ရှိ`);
   $('cats').innerHTML = ['', ...names].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : 'All<i class="th">ทั้งหมด</i><i class="my" lang="my">အားလုံး</i>'}<small>${fmt(total(c ? items.filter(i => i.category === c) : items))}</small></button>`).join('');
-  const l = items.filter(match($('q').value)).filter(i => (!cat || i.category === cat) && (!$('cust').value || i.customer === $('cust').value) && (!$('instock').checked || i.balance > 0)).sort((a, b) => b.balance - a.balance), max = Math.max(1, ...l.map(i => i.balance));
+  choices();
+  const l = items.filter(match($('q').value)).filter(i => inCat(i) && isCust(i) && isSize(i) && (!$('instock').checked || i.balance > 0)).sort((a, b) => b.balance - a.balance), max = Math.max(1, ...l.map(i => i.balance));
   $('sum').innerHTML = two(`${fmt(l.length)} products, total ${fmt(total(l))} pcs.`, `${fmt(l.length)} รายการ รวม ${fmt(total(l))} ชิ้น`, `${fmt(l.length)} မျိုး၊ စုစုပေါင်း ${fmt(total(l))} ခု`);
   $('items').innerHTML = l.map(i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc([i.customer, i.sku].filter(Boolean).join(' · '))}</small></span><span class="w">${esc(i.sku)}</span><span class="w">${esc(i.type_size)}</span><span class="w">${esc(i.customer)}</span><span class="n">${fmt(i.balance)}<small>${pallets(i) || (i.balance ? 'pcs.' : flat('Empty', 'หมด', 'ကုန်'))}</small></span><i class="bar" aria-hidden="true"><i style="width:${i.balance / max * 100}%"></i></i></button></li>`).join('') || none;
 }
@@ -100,7 +109,7 @@ function calc() {
 }
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
 async function openItem(sku, quiet) {
-  cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · SM Stock`; stop(); pending = null; $('move').reset(); $('err').textContent = '';
+  cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · Finished Goods Stock`; stop(); pending = null; $('move').reset(); $('err').textContent = '';
   $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
   cardRows = []; bal(); setDir(null); const ways = all('#move [data-dir]'); ways.forEach(b => b.disabled = true); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard(); if (cur?.sku === sku) ways.forEach(b => b.disabled = false);
@@ -226,9 +235,9 @@ $('yes').onclick = async () => {
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · SM Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
-$('q').oninput = $('cust').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
+$('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 $('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
 $('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'admin' ? 'admin' : 'staff', active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
 $('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
@@ -244,7 +253,6 @@ async function boot() {
     if (cloud) { $('who').hidden = false; $('who').innerHTML = `${esc(me.name)}<small>${flat('Sign Out', 'ออก', 'ထွက်ရန်')}</small>`; }
     if (!me.active) { $('wait').hidden = false; return; }
     await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
-    $('cust').innerHTML = '<option value="">All · ทุกลูกค้า · အားလုံး</option>' + [...new Set(items.map(i => i.customer).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join('');
     setDir(null); show('scan', true); follow();
   } catch (e) { toast(why(e)); $('loading').innerHTML = two('Could not load the data. Refresh to try again', 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่', 'ဒေတာ ဖွင့်၍ မရပါ။ Refresh လုပ်ပြီး ထပ်ကြိုးစားပါ'); return; }
   finally { if (me !== undefined) $('loading').hidden = true; }

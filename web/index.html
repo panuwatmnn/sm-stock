@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8">
-<title>SM Stock</title>
+<title>Finished Goods Stock</title>
 <meta name="claude:search" content="Stock card app for finished cans. Scan a QR code or barcode with a phone camera, record stock in or out, see each item's running balance, and make QR labels. Yellow header, large buttons, Thai interface. Also: warehouse inventory scanner.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Myanmar:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>SM Stock<i class="th">สต็อกการ์ด SM</i><i class="my" lang="my">SM လက်ကျန်</i></h1><button id="who" class="plain" hidden></button></header>
+<header><button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Finished Goods Stock<i class="th">สต็อกสินค้าสำเร็จรูป</i><i class="my" lang="my">ကုန်ချော လက်ကျန်</i></h1><button id="who" class="plain" hidden></button></header>
 <p id="trial" hidden><span>Trial mode: entries stay in this browser only<i class="th">โหมดทดลอง: รายการที่ทำเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น</i><i class="my" lang="my">စမ်းသပ်မုဒ်- စာရင်းများကို ဤဘရောက်ဇာတွင်သာ သိမ်းသည်</i></span> <button id="reset" class="link">Clear trial entries<i class="th">ล้างรายการทดลอง</i><i class="my" lang="my">စမ်းသပ်စာရင်း ဖျက်ရန်</i></button></p>
 <main>
 <p id="loading">Loading…<i class="th">กำลังโหลด…</i><i class="my" lang="my">ဖွင့်နေသည်…</i></p>
@@ -27,7 +27,7 @@
 <div id="total"><h3>Total Stock<i class="th">ของในคลังตอนนี้</i><i class="my" lang="my">စုစုပေါင်း လက်ကျန်</i></h3><p id="t-all"></p><p id="t-more"></p></div>
 <div class="row" id="day"><div><h3>Received Today<i class="th">รับเข้าวันนี้</i><i class="my" lang="my">ယနေ့ အဝင်</i></h3><b id="d-in" class="IN"></b></div><div><h3>Issued Today<i class="th">จ่ายออกวันนี้</i><i class="my" lang="my">ယနေ့ အထွက်</i></h3><b id="d-out" class="OUT"></b></div></div>
 <div id="cats" role="group" aria-label="Product groups"></div>
-<details id="filter"><summary><span>Search / Filter<i class="th">ค้นหา / กรองลูกค้า</i><i class="my" lang="my">ရှာဖွေ / စစ်ထုတ်ရန်</i></span></summary><div class="row"><label>Search<i class="th">ค้นหา</i><i class="my" lang="my">ရှာဖွေရန်</i><input id="q" type="search" autocomplete="off"></label><label>Customer<i class="th">ลูกค้า</i><i class="my" lang="my">ဖောက်သည်</i><select id="cust"></select></label></div>
+<details id="filter"><summary><span>Search / Filter<i class="th">ค้นหา / กรองลูกค้าและขนาด</i><i class="my" lang="my">ရှာဖွေ / စစ်ထုတ်ရန်</i></span></summary><div class="row"><label>Search<i class="th">ค้นหา</i><i class="my" lang="my">ရှာဖွေရန်</i><input id="q" type="search" autocomplete="off"></label><label>Customer<i class="th">ลูกค้า</i><i class="my" lang="my">ဖောက်သည်</i><select id="cust"></select></label><label>Size<i class="th">ขนาด</i><i class="my" lang="my">အရွယ်အစား</i><select id="size"></select></label></div>
 <label class="check"><input id="instock" type="checkbox" checked><span>In Stock Only<i class="th">เฉพาะที่มียอด</i><i class="my" lang="my">လက်ကျန်ရှိသည်များသာ</i></span></label></details>
 <p id="sum"></p><div class="sheet"><div id="cols" aria-hidden="true"><span>Product<i class="th">สินค้า</i><i class="my" lang="my">ကုန်ပစ္စည်း</i></span><span>Code<i class="th">รหัส</i><i class="my" lang="my">ကုဒ်</i></span><span>Size<i class="th">ขนาด</i><i class="my" lang="my">အရွယ်အစား</i></span><span>Customer<i class="th">ลูกค้า</i><i class="my" lang="my">ဖောက်သည်</i></span><span>Compare<i class="th">เทียบกัน</i><i class="my" lang="my">နှိုင်းယှဉ်</i></span><span>Balance (pcs.)<i class="th">คงเหลือ (ชิ้น)</i><i class="my" lang="my">လက်ကျန် (ခု)</i></span></div><ul id="items" class="list"></ul></div></section>
 
