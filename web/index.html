@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><h1>สต็อกการ์ด SM</h1><button id="who" class="plain" hidden></button></header>
+<header><button id="menu" aria-label="เมนู" aria-expanded="false" aria-controls="side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>สต็อกการ์ด SM</h1><button id="who" class="plain" hidden></button></header>
 <p id="trial" hidden>โหมดทดลอง: รายการที่ทำเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น <button id="reset" class="link">ล้างรายการทดลอง</button></p>
 <main>
 <p id="loading">กำลังโหลด…</p>
@@ -29,7 +29,7 @@
 <div id="cats" role="group" aria-label="กลุ่มสินค้า"></div>
 <details id="filter"><summary>ค้นหา / กรองลูกค้า</summary><div class="row"><label>ค้นหา<input id="q" type="search" autocomplete="off"></label><label>ลูกค้า<select id="cust"></select></label></div>
 <label class="check"><input id="instock" type="checkbox" checked>เฉพาะที่มียอด</label></details>
-<p id="sum"></p><ul id="items" class="list"></ul></section>
+<p id="sum"></p><div class="sheet"><div id="cols" aria-hidden="true"><span>สินค้า</span><span>รหัส</span><span>ขนาด</span><span>ลูกค้า</span><span>เทียบกัน</span><span>คงเหลือ (ชิ้น)</span></div><ul id="items" class="list"></ul></div></section>
 
 <section id="v-log" class="view" hidden><div class="head"><h2>รายการล่าสุด</h2><button id="csv">ส่งออก CSV</button></div><ul id="log" class="list"></ul></section>
 
@@ -39,7 +39,7 @@
 
 <section id="v-users" class="view" hidden><h2>ผู้ใช้</h2><ul id="users" class="list"></ul></section>
 </main>
-<nav hidden><button data-v="scan">สแกน</button><button data-v="items">สต็อก</button><button data-v="log">ประวัติ</button><button data-v="label">ป้าย QR</button><button data-v="users" hidden>ผู้ใช้</button></nav>
+<nav id="side" hidden aria-label="เมนูหลัก"><h2>งานคลัง</h2><button data-v="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>สแกน รับ / จ่าย</button><h2>รายงาน</h2><button data-v="items"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>สต็อกคงเหลือ</button><button data-v="log"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>ประวัติรายการ</button><h2>เครื่องมือ</h2><button data-v="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg>พิมพ์ป้าย QR</button><button data-v="users" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.500-5.500 6-5.500s6 2 6 5.500M16 5a3.500 3.500 0 0 1 0 6.500M17.500 15c2.200.6 3.500 2.300 3.500 5"/></svg>ผู้ใช้งาน</button></nav><div id="shade" hidden></div>
 
 <dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
 <p id="i-sub"></p><p id="i-bal"></p>

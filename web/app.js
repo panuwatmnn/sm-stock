@@ -21,8 +21,26 @@ function setDir(d) {                                // null = not chosen yet: th
   }
   calc();
 }
-function show(v) {
-  view = v; stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
+// Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
+const PAGES = { scan: ['scan', 'สแกน'], items: ['stock', 'สต็อก'], log: ['history', 'ประวัติ'], label: ['labels', 'ป้าย QR'], users: ['users', 'ผู้ใช้'] };
+const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
+function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
+  try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
+}
+function follow() {                                 // open what the address says: first load, Back and Forward, a typed link
+  if (!me?.active) return; const r = here(); if ($('link').open) $('link').close();
+  if (r.sku && items.some(i => i.sku === r.sku)) { if (cur?.sku !== r.sku || !$('item').open) openItem(r.sku, true); return; }
+  if ('sku' in r) toast('ไม่พบสินค้าในลิงก์นี้');
+  const v = r.v && (r.v !== 'users' || me.role === 'admin') ? r.v : 'scan';
+  if (v !== view || document.querySelector('.view:not([hidden])') === null) show(v, true); if (v !== r.v) address(PAGES[v][0], true);
+  if ($('item').open) $('item').close();
+}
+addEventListener('popstate', follow);
+const menu = o => { document.body.classList.toggle('menu', o); $('menu').setAttribute('aria-expanded', o); $('shade').hidden = !o; if (o) document.querySelector('nav [aria-current]')?.focus(); };   // the drawer on a phone; on a computer the menu is always open
+$('menu').onclick = () => menu(!document.body.classList.contains('menu')); $('shade').onclick = () => menu(false); addEventListener('keydown', e => e.key === 'Escape' && document.body.classList.contains('menu') && (menu(false), $('menu').focus()));
+function show(v, quiet) {
+  if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · สต็อกการ์ด SM`;
+  view = v; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   ({ items: drawStock, log: drawLog, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
 }
@@ -34,7 +52,7 @@ function drawItems() {                              // the dashboard: totals, to
   $('cats').innerHTML = ['', ...names].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c || 'ทั้งหมด')}<small>${fmt(total(c ? items.filter(i => i.category === c) : items))}</small></button>`).join('');
   const l = items.filter(match($('q').value)).filter(i => (!cat || i.category === cat) && (!$('cust').value || i.customer === $('cust').value) && (!$('instock').checked || i.balance > 0)).sort((a, b) => b.balance - a.balance), max = Math.max(1, ...l.map(i => i.balance));
   $('sum').textContent = `${fmt(l.length)} รายการ รวม ${fmt(total(l))} ชิ้น`;
-  $('items').innerHTML = l.map(i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc([i.customer, i.sku].filter(Boolean).join(' · '))}</small></span><span class="n">${fmt(i.balance)}<small>${pallets(i) || (i.balance ? 'ชิ้น' : 'หมด')}</small></span><i class="bar" aria-hidden="true"><i style="width:${i.balance / max * 100}%"></i></i></button></li>`).join('') || none;
+  $('items').innerHTML = l.map(i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc([i.customer, i.sku].filter(Boolean).join(' · '))}</small></span><span class="w">${esc(i.sku)}</span><span class="w">${esc(i.type_size)}</span><span class="w">${esc(i.customer)}</span><span class="n">${fmt(i.balance)}<small>${pallets(i) || (i.balance ? 'ชิ้น' : 'หมด')}</small></span><i class="bar" aria-hidden="true"><i style="width:${i.balance / max * 100}%"></i></i></button></li>`).join('') || none;
 }
 async function drawDay() {
   let r; try { r = await store.recent(); } catch (e) { return toast(why(e)); }
@@ -72,8 +90,8 @@ function calc() {
   $('calc').innerHTML = bad ? esc(bad) : `= ${fmt(n)} ชิ้น`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false;
 }
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
-async function openItem(sku) {
-  cur = items.find(i => i.sku === sku); if (!cur) return; stop(); pending = null; $('move').reset(); $('err').textContent = '';
+async function openItem(sku, quiet) {
+  cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · สต็อกการ์ด SM`; stop(); pending = null; $('move').reset(); $('err').textContent = '';
   $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
   cardRows = []; bal(); setDir(null); const ways = all('#move [data-dir]'); ways.forEach(b => b.disabled = true); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard(); if (cur?.sku === sku) ways.forEach(b => b.disabled = false);
@@ -199,7 +217,7 @@ $('yes').onclick = async () => {
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · สต็อกการ์ด SM`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 $('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
@@ -216,9 +234,9 @@ async function boot() {
     me = await store.start(); if (!me) { $('login').hidden = false; return; }
     if (cloud) { $('who').hidden = false; $('who').textContent = `${me.name} (ออก)`; }
     if (!me.active) { $('wait').hidden = false; return; }
-    await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
+    await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
     $('cust').innerHTML = '<option value="">ทุกลูกค้า</option>' + [...new Set(items.map(i => i.customer).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join('');
-    setDir(null); show('scan');
+    setDir(null); show('scan', true); follow();
   } catch (e) { toast(why(e)); $('loading').textContent = 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่'; return; }
   finally { if (me !== undefined) $('loading').hidden = true; }
 }
