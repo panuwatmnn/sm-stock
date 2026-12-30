@@ -53,12 +53,12 @@ const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.sourc
 const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? 0 : /^\d+$/.test(v) ? Number(v) : NaN; };
 let U = { size: 0, name: '' };
 const lotCount = l => { const r = String(l || '').trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/); return r ? (r[2] ? r[2] - r[1] + 1 : 1) : 0; };
-function unit() {                                   // Food Can: a Lot is a pallet. Others: a Lot is smaller, so learn its size from past receipts
-  U = { size: cur.pack_size > 0 ? cur.pack_size : 0, name: 'พาเลท' }; if (cur.category === 'Food Can') return;
+function unit() {                                   // goods leave by the pallet; a Food Can Lot is a pallet, other Lots can be a roll or pack: learn the size from past receipts
+  U = { size: cur.pack_size > 0 ? cur.pack_size : 0, name: 'พาเลท' }; if (cur.category === 'Food Can' || dir !== 'IN') return;
   const c = {}; let all = 0; const undone = new Set(cardRows.map(m => m.reverses).filter(Boolean));
   for (const m of cardRows) if (m.dir === 'IN' && m.qty > 0 && !m.reverses && !undone.has(m.id)) { const n = lotCount(m.lot), q = m.qty / n; if (n) all++; if (n && Number.isInteger(q)) c[q] = (c[q] || 0) + 1; }
   const best = Object.entries(c).sort((x, y) => y[1] - x[1])[0];
-  if (best && best[1] >= all / 2) U = { size: Number(best[0]), name: 'Lot' }; else if (dir === 'IN') U = { size: 0, name: 'Lot' };
+  if (best && best[1] >= all / 2) U = { size: Number(best[0]), name: 'Lot' }; else U = { size: 0, name: 'Lot' };
 }
 const qty = () => cur ? (U.size ? int('pal') * U.size : 0) + int('loose') : 0;
 const how = () => [U.size && int('pal') && `${fmt(int('pal'))} ${U.name} × ${fmt(U.size)}`, int('loose') && (U.size && !single() ? `เศษ ${fmt(int('loose'))}` : `${fmt(int('loose'))} ชิ้น`)].filter(Boolean).join(' + ');
