@@ -1,7 +1,8 @@
--- Adds "Approved by" to an issue, and the Manager role. For a database made before it; safe to run twice. A new database needs only schema.sql.
+-- Adds "Approved by" to an issue, the Manager role, and the pieces per Lot of an item. For a database made before it; safe to run twice. A new database needs only schema.sql.
 begin;
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check (role in ('staff','manager','admin'));
+alter table public.items add column if not exists lot_size numeric not null default 0;   -- pieces per Lot
 alter table public.moves add column if not exists approved_by text not null default '';
 drop function if exists public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid);
 drop function if exists public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid,text);

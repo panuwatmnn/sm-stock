@@ -8,7 +8,8 @@ create table public.profiles (
 );
 create table public.items (
   sku text primary key, old_code text, type_size text, customer text, description text, category text,
-  pack_size numeric not null default 0, uom text not null default 'PCS',
+  pack_size numeric not null default 0, lot_size numeric not null default 0,  -- pieces per pallet; pieces per Lot when a Lot is not a pallet
+  uom text not null default 'PCS',
   opening numeric not null default 0, balance numeric not null default 0
 );
 create table public.moves (

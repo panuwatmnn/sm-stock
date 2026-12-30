@@ -92,8 +92,9 @@ const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.sourc
 const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? 0 : /^\d+$/.test(v) ? Number(v) : NaN; };
 let U = { size: 0, name: '' };
 const lotCount = l => { const r = String(l || '').trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/); return r ? (r[2] ? r[2] - r[1] + 1 : 1) : 0; };
-function unit() {                                   // goods leave by the pallet; a Food Can Lot is a pallet, other Lots can be a roll or pack: learn the size from past receipts
+function unit() {                                   // goods leave by the pallet; a Food Can Lot is a pallet, other Lots can be a roll or pack: take the size kept with the item, else learn it from past receipts
   U = { size: cur.pack_size > 0 ? cur.pack_size : 0, name: 'pallet' }; if (cur.category === 'Food Can' || dir !== 'IN') return;
+  if (cur.lot_size > 0) { U = { size: cur.lot_size, name: 'Lot' }; return; }
   const c = {}; let all = 0; const undone = new Set(cardRows.map(m => m.reverses).filter(Boolean));
   for (const m of cardRows) if (m.dir === 'IN' && m.qty > 0 && !m.reverses && !undone.has(m.id)) { const n = lotCount(m.lot), q = m.qty / n; if (n) all++; if (n && Number.isInteger(q)) c[q] = (c[q] || 0) + 1; }
   const best = Object.entries(c).sort((x, y) => y[1] - x[1])[0];
@@ -127,7 +128,7 @@ async function drawCard() {
 async function post(m) {
   const row = await store.post(m), it = items.find(i => i.sku === m.sku); it.balance = Number(row.balance_after); return row;
 }
-const fresh = async () => { items = (await store.items()).map(i => ({ ...i, balance: Number(i.balance), pack_size: Number(i.pack_size) })); codes = await store.codes(); if (cur) cur = items.find(i => i.sku === cur.sku); };
+const fresh = async () => { items = (await store.items()).map(i => ({ ...i, balance: Number(i.balance), pack_size: Number(i.pack_size), lot_size: Number(i.lot_size || 0) })); codes = await store.codes(); if (cur) cur = items.find(i => i.sku === cur.sku); };
 
 // Scanning
 function found(text) {
