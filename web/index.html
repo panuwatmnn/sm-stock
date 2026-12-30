@@ -24,8 +24,11 @@
 </section>
 
 <section id="v-items" class="view" hidden>
-<div class="row"><label>ค้นหา<input id="q" type="search" autocomplete="off"></label><label>ลูกค้า<select id="cust"></select></label></div>
-<label class="check"><input id="instock" type="checkbox">เฉพาะที่มียอด</label>
+<div id="total"><small>ของในคลังตอนนี้</small><p id="t-all"></p><p id="t-more"></p></div>
+<div class="row" id="day"><div><small>รับเข้าวันนี้</small><b id="d-in" class="IN"></b></div><div><small>จ่ายออกวันนี้</small><b id="d-out" class="OUT"></b></div></div>
+<div id="cats" role="group" aria-label="กลุ่มสินค้า"></div>
+<details id="filter"><summary>ค้นหา / กรองลูกค้า</summary><div class="row"><label>ค้นหา<input id="q" type="search" autocomplete="off"></label><label>ลูกค้า<select id="cust"></select></label></div>
+<label class="check"><input id="instock" type="checkbox" checked>เฉพาะที่มียอด</label></details>
 <p id="sum"></p><ul id="items" class="list"></ul></section>
 
 <section id="v-log" class="view" hidden><div class="head"><h2>รายการล่าสุด</h2><button id="csv">ส่งออก CSV</button></div><ul id="log" class="list"></ul></section>
@@ -36,7 +39,7 @@
 
 <section id="v-users" class="view" hidden><h2>ผู้ใช้</h2><ul id="users" class="list"></ul></section>
 </main>
-<nav hidden><button data-v="scan">สแกน</button><button data-v="items">สินค้า</button><button data-v="log">ประวัติ</button><button data-v="label">ป้าย QR</button><button data-v="users" hidden>ผู้ใช้</button></nav>
+<nav hidden><button data-v="scan">สแกน</button><button data-v="items">สต็อก</button><button data-v="log">ประวัติ</button><button data-v="label">ป้าย QR</button><button data-v="users" hidden>ผู้ใช้</button></nav>
 
 <dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
 <p id="i-sub"></p><p id="i-bal"></p>
@@ -44,11 +47,11 @@
 <div id="entry" hidden><div id="l-pal"><label for="pal">กี่พาเลท?</label><div class="step"><button type="button" id="less" aria-label="ลด 1 พาเลท">−</button><input id="pal" inputmode="numeric" autocomplete="off"><button type="button" id="more" aria-label="เพิ่ม 1 พาเลท">+</button></div><small id="t-pal"></small></div>
 <button type="button" id="odd">มีเศษไม่เต็มพาเลท</button><label id="l-loose"><span id="t-loose"></span><input id="loose" inputmode="numeric" autocomplete="off"></label>
 <p id="calc" aria-live="polite"></p>
-<div class="row"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label><span id="t-lot">Lot</span><input id="lot" autocomplete="off"></label></div>
+<div class="row" id="more-info"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label id="l-lot">Lot<input id="lot" autocomplete="off"></label></div>
 <p id="lots" aria-live="polite"></p>
 <label>หมายเหตุ<input id="note" autocomplete="off"></label>
 <button id="save" class="main">ตรวจสอบก่อนบันทึก</button></div>
-<div id="sure" tabindex="-1" hidden><p id="s-dir"></p><p id="s-qty"></p><p id="s-how"></p><p id="s-lot"></p><p id="s-bal"></p><button type="button" id="yes"></button><button type="button" id="edit">กลับไปแก้</button></div>
+<div id="sure" tabindex="-1" hidden><p id="s-dir"></p><p id="s-qty"></p><p id="s-how"></p><p id="s-lot"></p><p id="s-twice"></p><p id="s-bal"></p><button type="button" id="yes"></button><button type="button" id="edit">กลับไปแก้</button></div>
 <p id="err" role="alert"></p></form>
 <h3>สต็อกการ์ด</h3><div class="scroll"><table><thead><tr><th>วันที่</th><th>รับ</th><th>จ่าย</th><th>คงเหลือ</th><th>รายละเอียด</th></tr></thead><tbody id="card"></tbody></table></div>
 <details><summary>QR ของสินค้านี้</summary><div id="qr"></div></details></dialog>
