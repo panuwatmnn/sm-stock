@@ -316,6 +316,12 @@ const FLOW = [
     ['out', ['Tap Issue (−)', 'กด Issue (−)', 'Issue (−) ကို နှိပ်ပါ'], ['The red button', 'ปุ่มสีแดง', 'အနီရောင် ခလုတ်']],
     ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Then GIN / STN No., Vehicle No. and who approved it', 'แล้วใส่เลขที่เอกสาร ทะเบียนรถ และ Store Admin ผู้อนุมัติ', 'ပြီးလျှင် စာရွက်အမှတ်၊ ယာဉ်အမှတ်နှင့် ခွင့်ပြုသူ ထည့်ပါ']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes down', 'ยอดในคลังลดลง', 'လက်ကျန် လျော့သွားမည်']]]],
+  ['FIX', ['Red box: Lot Already Received', 'ขึ้นกรอบแดง: Lot ซ้ำ', 'အနီရောင်ဘောင်- Lot ထပ်နေသည်'], [
+    ['list', ['Stop and read the red box', 'หยุดก่อน อ่านกรอบแดง', 'ရပ်ပြီး အနီရောင်ဘောင်ကို ဖတ်ပါ'], ['It shows when the Lot was received and how many', 'บอกว่ารับไปเมื่อไร กี่ชิ้น', 'ဘယ်အချိန်၊ ဘယ်နှစ်ခု လက်ခံခဲ့သည်ကို ပြသည်']],
+    ['doc', ['Compare the Lot No.', 'เทียบเลข Lot', 'Lot အမှတ်ကို တိုက်စစ်ပါ'], ['With the Product Card on the pallet', 'กับ Product Card บนพาเลท', 'ပါလက်ပေါ်ရှိ Product Card နှင့်']],
+    ['type', ['Check the Production Month', 'ดูเดือนผลิต', 'ထုတ်လုပ်သည့်လကို စစ်ပါ'], ['Lots start again every month. Keyed wrong: change it here', 'Lot เริ่มนับใหม่ทุกเดือน ถ้าคีย์ผิดให้แก้ตรงนี้', 'Lot အမှတ် လတိုင်း ပြန်စသည်။ မှားလျှင် ဒီမှာ ပြင်ပါ']],
+    ['scan', ['Still red? Ask the Store Admin', 'ยังแดงอยู่ ให้ถาม Store Admin', 'အနီရောင် ရှိနေသေးလျှင် Store Admin ကို မေးပါ'], ['Do not receive the same pallet twice', 'อย่ารับพาเลทเดิมซ้ำ', 'ပါလက်တစ်ခုတည်းကို နှစ်ကြိမ် မလက်ခံပါနှင့်']],
+    ['check', ['Really another pallet: tick the box', 'เป็นของอีกพาเลทจริง ให้ติ๊กยืนยัน', 'တကယ် အခြားပါလက်ဖြစ်လျှင် အမှန်ခြစ်ပါ'], ['Then Review and Confirm. It stays listed in Duplicate Lots', 'แล้วตรวจสอบและยืนยัน รายการจะอยู่ในเมนู Lot ซ้ำ', 'ထို့နောက် စစ်ဆေး၍ အတည်ပြုပါ။ Duplicate Lots တွင် ပြနေမည်']]]],
   ['FIX', ['Correct a Receive', 'แก้ไขรับเข้า', 'အဝင်စာရင်း ပြင်ရန်'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
     ['list', ['Find the entry, tap Correct', 'หารายการที่ผิด แล้วกด "แก้ไข"', 'မှားသော စာရင်းကို ရှာပြီး Correct ကို နှိပ်ပါ'], ['In the Stock Card. Your own entry, today only. Older: tell the Store Admin', 'ในสต็อกการ์ด แก้ได้เฉพาะรายการของตัวเองวันนี้ ถ้าเก่ากว่านั้นแจ้ง Store Admin', 'စတော့ကတ်တွင်။ မိမိ၏ ယနေ့စာရင်းသာ။ ဟောင်းလျှင် Store Admin ကို ပြောပါ']],
