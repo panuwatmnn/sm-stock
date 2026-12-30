@@ -87,6 +87,30 @@ $('photo').onchange = async e => {
   try { im.src = u; await im.decode(); const t = read(im, im.naturalWidth, im.naturalHeight); if (!t) throw 0; found(t); } catch { toast('อ่านโค้ดในรูปไม่ได้ ถ่ายใกล้ขึ้นและให้โค้ดชัด'); } finally { URL.revokeObjectURL(u); }
 };
 
+// Handheld scanners type the code like a keyboard, very fast, then press Enter. e.code is the physical key,
+// so a code still reads right when the keyboard is set to Thai.
+let burst = '', last = 0, before = null;
+const typed = e => e.key.length === 1 && e.key.charCodeAt(0) < 128 ? e.key : /^Key[A-Z]$/.test(e.code) ? (e.shiftKey ? e.code[3] : e.code[3].toLowerCase()) : /^(Digit|Numpad)\d$/.test(e.code) ? e.code.slice(-1) : { Minus: e.shiftKey ? '_' : '-', NumpadSubtract: '-', Slash: '/', Period: '.', Space: ' ' }[e.code] || '';
+document.addEventListener('keydown', e => {
+  if (!me?.active || e.ctrlKey || e.altKey || e.metaKey || e.key === 'Shift' || e.key === 'CapsLock') return;
+  const gap = e.timeStamp - last; last = e.timeStamp;
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    const code = burst, was = before; burst = ''; before = null;
+    if (code.length >= 5 && gap < 60) {
+      e.preventDefault(); e.stopPropagation(); if (was) was.el.value = was.value;   // take the code back out of the field it landed in
+      if (document.querySelector('dialog[open]')) { calc(); return toast('ปิดหน้านี้ก่อน แล้วสแกนใหม่'); }
+      $('find').value = ''; drawHits(); found(code);
+    } else if (e.key === 'Enter' && e.target === $('find') && e.target.value.trim()) {   // Android scanners that fill the box without key presses
+      e.preventDefault(); const t = e.target.value.trim(), l = items.filter(match(t));
+      if (items.some(i => i.sku === t.toUpperCase()) || Object.hasOwn(codes, t)) { e.target.value = ''; drawHits(); found(t); } else if (l.length === 1) openItem(l[0].sku);
+    }
+    return;
+  }
+  const c = typed(e); if (!c) { burst = ''; return; }
+  if (gap > 60 || !burst) { burst = ''; const el = e.target; before = el.matches?.('input:not([type=checkbox]):not([type=file])') ? { el, value: el.value } : null; }
+  burst += c;
+}, true);
+
 // Files
 async function save(filename, blob) {
   if (downloads) { try { await downloads.save({ filename, data: blob }); } catch (e) { if (e.code !== 'declined') toast('บันทึกไฟล์ไม่ได้ในหน้านี้ ลองเปิดในเบราว์เซอร์'); } return; }
