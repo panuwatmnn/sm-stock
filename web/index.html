@@ -17,7 +17,6 @@
 <section id="wait" hidden><h2>รอแอดมินเปิดสิทธิ์</h2><p>บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่ได้รับสิทธิ์ดูสต็อก</p><button id="logout1">ออกจากระบบ</button></section>
 
 <section id="v-scan" class="view" hidden>
-<div class="seg" role="group" aria-label="ประเภทรายการ"><button data-dir="IN">รับเข้า</button><button data-dir="OUT">จ่ายออก</button></div>
 <div id="cam"><video id="video" playsinline muted hidden></video><div id="idle"><button id="open" class="main">เปิดกล้องสแกน</button><label class="btn">ถ่ายรูปโค้ดแทน<input id="photo" type="file" accept="image/*" capture="environment"></label></div><button id="close" hidden>ปิดกล้อง</button></div>
 <p>ใช้เครื่องสแกน Handheld: เปิดหน้านี้ไว้แล้วยิงโค้ดได้เลย</p>
 <label>หรือพิมพ์รหัส ชื่อ ลูกค้า<input id="find" type="search" autocomplete="off" placeholder="เช่น CTM-002"></label>
@@ -41,11 +40,15 @@
 
 <dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
 <p id="i-sub"></p><p id="i-bal"></p>
-<form id="move"><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">รับเข้า</button><button type="button" data-dir="OUT">จ่ายออก</button></div>
-<div class="row"><label id="l-pal"><span id="t-pal"></span><input id="pal" inputmode="numeric" autocomplete="off"></label><label>เศษ (ชิ้น)<input id="loose" inputmode="numeric" autocomplete="off"></label></div>
+<form id="move"><p id="ask">รับเข้าหรือจ่ายออก?</p><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">รับเข้า<small>ของเข้าคลัง (+)</small></button><button type="button" data-dir="OUT">จ่ายออก<small>ของออกจากคลัง (−)</small></button></div>
+<div id="entry" hidden><div id="l-pal"><label for="pal">กี่พาเลท?</label><div class="step"><button type="button" id="less" aria-label="ลด 1 พาเลท">−</button><input id="pal" inputmode="numeric" autocomplete="off"><button type="button" id="more" aria-label="เพิ่ม 1 พาเลท">+</button></div><small id="t-pal"></small></div>
+<button type="button" id="odd">มีเศษไม่เต็มพาเลท</button><label id="l-loose"><span id="t-loose"></span><input id="loose" inputmode="numeric" autocomplete="off"></label>
+<p id="calc" aria-live="polite"></p>
 <div class="row"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label>Lot<input id="lot" autocomplete="off"></label></div>
 <label>หมายเหตุ<input id="note" autocomplete="off"></label>
-<p id="calc" aria-live="polite"></p><p id="err" role="alert"></p><button id="save" class="main"></button></form>
+<button id="save" class="main">ตรวจสอบก่อนบันทึก</button></div>
+<div id="sure" tabindex="-1" hidden><p id="s-dir"></p><p id="s-qty"></p><p id="s-how"></p><p id="s-bal"></p><button type="button" id="yes"></button><button type="button" id="edit">กลับไปแก้</button></div>
+<p id="err" role="alert"></p></form>
 <h3>สต็อกการ์ด</h3><div class="scroll"><table><thead><tr><th>วันที่</th><th>รับ</th><th>จ่าย</th><th>คงเหลือ</th><th>รายละเอียด</th></tr></thead><tbody id="card"></tbody></table></div>
 <details><summary>QR ของสินค้านี้</summary><div id="qr"></div></details></dialog>
 

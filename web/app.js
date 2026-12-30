@@ -4,14 +4,19 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const cloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY), store = cloud ? new CloudStore() : new TrialStore();
 const MSG = { NOT_ENOUGH: 'ยอดคงเหลือไม่พอจ่าย', NOT_ALLOWED: 'บัญชีนี้ไม่มีสิทธิ์', ALREADY_REVERSED: 'รายการนี้ถูกทำรายการกลับไปแล้ว', BAD_REVERSE: 'รายการนี้ทำรายการกลับไม่ได้', BAD_QTY: 'จำนวนไม่ถูกต้อง', CODE_USED: 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', LOGIN: 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน', SAVE: 'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้', SELF: 'ลดสิทธิ์ของตัวเองไม่ได้' };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง'; };
-let me, items = [], codes = {}, dir = 'OUT', cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, view = 'scan', armed;
+let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, view = 'scan', armed;
 
-let tt; const toast = s => { $('toast').textContent = s; clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
+let tt; const toast = s => { const t = $('toast'); t.textContent = s; t.popover = 'manual'; t.hidePopover?.(); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
 const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
 const line = i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc(i.sku)} · ${esc(i.type_size)} · ${esc(i.customer)}</small></span><span class="n">${fmt(i.balance)}</span></button></li>`;
 const none = '<li><p>ไม่พบสินค้า</p></li>';
 
-function setDir(d) { dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('l-doc').hidden = $('l-car').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT'; calc(); }
+function setDir(d) {                                // null = not chosen yet: the worker must choose every time
+  dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('move').dataset.way = d || '';
+  $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT';
+  if (d && cur?.pack_size > 0 && !$('pal').value && !$('loose').value) $('pal').value = 1;      // one card = one pallet
+  calc();
+}
 function show(v) {
   view = v; stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -31,17 +36,20 @@ const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.sourc
 
 const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? 0 : /^\d+$/.test(v) ? Number(v) : NaN; };
 const qty = () => cur ? (cur.pack_size > 0 ? int('pal') * cur.pack_size : 0) + int('loose') : 0;
+const how = () => [cur.pack_size > 0 && int('pal') && `${fmt(int('pal'))} พาเลท × ${fmt(cur.pack_size)}`, int('loose') && (cur.pack_size > 0 ? `เศษ ${fmt(int('loose'))}` : `${fmt(int('loose'))} ชิ้น`)].filter(Boolean).join(' + ');
+const left = () => Number(cur.balance) + (dir === 'IN' ? 1 : -1) * qty();
 function calc() {
-  if (!cur) return; const n = qty(), after = Number(cur.balance) + (dir === 'IN' ? n : -n), bad = !(n > 0) || after < 0 && dir === 'OUT';
-  $('calc').textContent = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : n ? `${fmt(n)} ชิ้น → คงเหลือ ${fmt(after)}` + (bad ? ' (ยอดไม่พอ)' : '') : 'ใส่จำนวน';
-  $('save').textContent = `${dir === 'IN' ? 'บันทึกรับเข้า' : 'บันทึกจ่ายออก'}${n > 0 ? ' ' + fmt(n) : ''}`; $('save').disabled = bad;
+  if (!cur || !dir) return; const n = qty(), std = cur.pack_size > 0;
+  const bad = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : std && int('pal') > 99 ? 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น' : std && int('loose') >= cur.pack_size ? `เศษต้องน้อยกว่า 1 พาเลท (${fmt(cur.pack_size)} ชิ้น)` : !(n > 0) ? 'ใส่จำนวน' : left() < 0 && dir === 'OUT' ? `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น` : '';
+  $('calc').innerHTML = bad ? esc(bad) : `= ${fmt(n)} ชิ้น`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false;
 }
+const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
 async function openItem(sku) {
   cur = items.find(i => i.sku === sku); if (!cur) return; stop(); pending = null; $('move').reset(); $('err').textContent = '';
   $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
-  $('l-pal').hidden = !(cur.pack_size > 0); $('t-pal').textContent = `พาเลท (${fmt(cur.pack_size)} ชิ้น)`;
+  const std = cur.pack_size > 0; $('l-pal').hidden = !std; $('t-pal').textContent = `1 พาเลท = ${fmt(cur.pack_size)} ชิ้น`; $('t-loose').textContent = std ? 'เศษ (นับเป็นชิ้น)' : 'กี่ชิ้น?'; oddOpen(!std);
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-  bal(); setDir(dir); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard();
+  bal(); setDir(null); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard();
 }
 const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>ชิ้นคงเหลือ</small>`;
 async function drawCard() {
@@ -147,13 +155,22 @@ async function undo(b) {
   b.disabled = true; b.mid ||= newId();
   try { await post({ id: b.mid, sku: cur.sku, reverses: b.dataset.undo }); bal(); calc(); toast('ทำรายการกลับแล้ว'); await drawCard(); } catch (e) { b.disabled = false; $('err').textContent = why(e); toast(why(e)); }
 }
-$('move').onsubmit = async e => {
-  e.preventDefault(); const n = qty(); if (!(n > 0) || $('save').disabled) return; $('save').disabled = true; $('err').textContent = '';
+$('move').onsubmit = e => {                          // first show what will be saved, in full
+  e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
+  $('s-dir').textContent = w; $('s-qty').textContent = `${fmt(n)} ชิ้น`; $('s-how').textContent = how(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; $('yes').textContent = `ยืนยัน${w}`;
+  $('entry').hidden = true; $('sure').hidden = false; $('sure').focus({ preventScroll: true }); $('item').scrollTop = 0;                          // not on the button: a stray Enter must not save
+};
+$('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; };
+$('yes').onclick = async () => {
+  const n = qty(), d = dir; $('yes').disabled = true; $('err').textContent = '';
   const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), shift: v('shift'), note: v('note') };
   const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
-  try { await post({ id: pending.id, ...body }); pending = null; $('move').reset(); bal(); calc(); toast(`${dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); }
-  catch (x) { $('err').textContent = why(x); try { await fresh(); bal(); } catch {} calc(); }
+  try { await post({ id: pending.id, ...body }); $('move').reset(); bal(); oddOpen(!(cur.pack_size > 0)); setDir(null); toast(`${d === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); }
+  catch (x) { $('err').textContent = why(x); try { await fresh(); bal(); } catch {} calc(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; }
+  finally { $('yes').disabled = false; }
 };
+const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
+$('odd').onclick = () => { oddOpen(true); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
 $('i-close').onclick = () => $('item').close(); $('item').onclose = () => { cur = null; drawHits(); if (view !== 'scan') ({ items: drawItems, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
@@ -174,7 +191,7 @@ async function boot() {
     if (!me.active) { $('wait').hidden = false; return; }
     await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
     $('cust').innerHTML = '<option value="">ทุกลูกค้า</option>' + [...new Set(items.map(i => i.customer).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join('');
-    setDir('OUT'); show('scan');
+    setDir(null); show('scan');
   } catch (e) { toast(why(e)); $('loading').textContent = 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่'; return; }
   finally { if (me !== undefined) $('loading').hidden = true; }
 }
