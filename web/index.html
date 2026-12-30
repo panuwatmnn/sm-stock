@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>สต็อกการ์ด SM</title>
+<meta name="claude:search" content="Stock card app for finished cans. Scan a QR code or barcode with a phone camera, record stock in or out, see each item's running balance, and make QR labels. Yellow header, large buttons, Thai interface. Also: warehouse inventory scanner.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>สต็อกการ์ด SM</h1><button id="who" class="plain" hidden></button></header>
+<p id="trial" hidden>โหมดทดลอง: รายการที่ทำเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น <button id="reset" class="link">ล้างรายการทดลอง</button></p>
+<main>
+<p id="loading">กำลังโหลด…</p>
+<form id="login" hidden><h2>เข้าสู่ระบบ</h2>
+<label>อีเมล<input id="email" type="email" autocomplete="username" required></label>
+<label>รหัสผ่าน<input id="password" type="password" autocomplete="current-password" required></label>
+<button class="main">เข้าสู่ระบบ</button><button type="button" id="github">เข้าด้วย GitHub</button></form>
+<section id="wait" hidden><h2>รอแอดมินเปิดสิทธิ์</h2><p>บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่ได้รับสิทธิ์ดูสต็อก</p><button id="logout1">ออกจากระบบ</button></section>
+
+<section id="v-scan" class="view" hidden>
+<div class="seg" role="group" aria-label="ประเภทรายการ"><button data-dir="IN">รับเข้า</button><button data-dir="OUT">จ่ายออก</button></div>
+<div id="cam"><video id="video" playsinline muted hidden></video><div id="idle"><button id="open" class="main">เปิดกล้องสแกน</button><label class="btn">ถ่ายรูปโค้ดแทน<input id="photo" type="file" accept="image/*" capture="environment"></label></div><button id="close" hidden>ปิดกล้อง</button></div>
+<label>หรือพิมพ์รหัส ชื่อ ลูกค้า<input id="find" type="search" autocomplete="off" placeholder="เช่น CTM-002"></label>
+<ul id="hits" class="list"></ul>
+</section>
+
+<section id="v-items" class="view" hidden>
+<div class="row"><label>ค้นหา<input id="q" type="search" autocomplete="off"></label><label>ลูกค้า<select id="cust"></select></label></div>
+<label class="check"><input id="instock" type="checkbox">เฉพาะที่มียอด</label>
+<p id="sum"></p><ul id="items" class="list"></ul></section>
+
+<section id="v-log" class="view" hidden><div class="head"><h2>รายการล่าสุด</h2><button id="csv">ส่งออก CSV</button></div><ul id="log" class="list"></ul></section>
+
+<section id="v-label" class="view" hidden><h2>ป้าย QR</h2><p>ได้ไฟล์ PDF ขนาด A4 หน้าละ 21 ป้าย (63 × 38 มม.) สำหรับรายการที่ค้นเจอ</p>
+<label>ค้นหา<input id="lq" type="search" autocomplete="off"></label><label class="check"><input id="lstock" type="checkbox" checked>เฉพาะที่มียอด</label>
+<button id="pdf" class="main"></button><ul id="lprev" class="list"></ul></section>
+
+<section id="v-users" class="view" hidden><h2>ผู้ใช้</h2><ul id="users" class="list"></ul></section>
+</main>
+<nav hidden><button data-v="scan">สแกน</button><button data-v="items">สินค้า</button><button data-v="log">ประวัติ</button><button data-v="label">ป้าย QR</button><button data-v="users" hidden>ผู้ใช้</button></nav>
+
+<dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
+<p id="i-sub"></p><p id="i-bal"></p>
+<form id="move"><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">รับเข้า</button><button type="button" data-dir="OUT">จ่ายออก</button></div>
+<div class="row"><label id="l-pal"><span id="t-pal"></span><input id="pal" inputmode="numeric" autocomplete="off"></label><label>เศษ (ชิ้น)<input id="loose" inputmode="numeric" autocomplete="off"></label></div>
+<div class="row"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label>Lot<input id="lot" autocomplete="off"></label></div>
+<label>หมายเหตุ<input id="note" autocomplete="off"></label>
+<p id="calc" aria-live="polite"></p><p id="err" role="alert"></p><button id="save" class="main"></button></form>
+<h3>สต็อกการ์ด</h3><div class="scroll"><table><thead><tr><th>วันที่</th><th>รับ</th><th>จ่าย</th><th>คงเหลือ</th><th>รายละเอียด</th></tr></thead><tbody id="card"></tbody></table></div>
+<details><summary>QR ของสินค้านี้</summary><div id="qr"></div></details></dialog>
+
+<dialog id="link"><div class="head"><h2>ไม่รู้จักโค้ดนี้</h2><button id="k-close">ปิด</button></div><p id="k-code"></p><p>เลือกสินค้าเพื่อผูกกับโค้ดนี้ ครั้งต่อไปสแกนแล้วจะเจอทันที</p><label>ค้นหาสินค้า<input id="kq" type="search" autocomplete="off"></label><ul id="k-hits" class="list"></ul></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script><script src="store.js"></script><script src="app.js"></script>
+</body></html>

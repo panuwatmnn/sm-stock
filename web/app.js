@@ -1,0 +1,158 @@
+{
+const $ = i => document.getElementById(i), all = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), fmt = n => Number(n).toLocaleString('en-US');
+const cloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY), store = cloud ? new CloudStore() : new TrialStore();
+const MSG = { NOT_ENOUGH: 'ยอดคงเหลือไม่พอจ่าย', NOT_ALLOWED: 'บัญชีนี้ไม่มีสิทธิ์', ALREADY_REVERSED: 'รายการนี้ถูกทำรายการกลับไปแล้ว', BAD_REVERSE: 'รายการนี้ทำรายการกลับไม่ได้', BAD_QTY: 'จำนวนไม่ถูกต้อง', CODE_USED: 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', LOGIN: 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน', SAVE: 'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้', SELF: 'ลดสิทธิ์ของตัวเองไม่ได้' };
+const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง'; };
+let me, items = [], codes = {}, dir = 'OUT', cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, view = 'scan', armed;
+
+let tt; const toast = s => { $('toast').textContent = s; clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
+const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
+const line = i => `<li><button data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc(i.sku)} · ${esc(i.type_size)} · ${esc(i.customer)}</small></span><span class="n">${fmt(i.balance)}</span></button></li>`;
+const none = '<li><p>ไม่พบสินค้า</p></li>';
+
+function setDir(d) { dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('l-doc').hidden = $('l-car').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT'; calc(); }
+function show(v) {
+  view = v; stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
+  all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  ({ items: drawItems, log: drawLog, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
+}
+function drawItems() {
+  const l = items.filter(match($('q').value)).filter(i => (!$('cust').value || i.customer === $('cust').value) && (!$('instock').checked || i.balance > 0));
+  $('sum').textContent = `${fmt(l.length)} รายการ รวม ${fmt(l.reduce((a, i) => a + Number(i.balance), 0))} ชิ้น`; $('items').innerHTML = l.map(line).join('') || none;
+}
+function drawHits() { const q = $('find').value; $('hits').innerHTML = q.trim() ? items.filter(match(q)).slice(0, 30).map(line).join('') || none : ''; }
+async function drawLog() {
+  try { logRows = await store.recent(); } catch (e) { return toast(why(e)); }
+  const by = Object.fromEntries(items.map(i => [i.sku, i]));
+  $('log').innerHTML = logRows.map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([m.doc_no, m.lot && 'Lot ' + m.lot, m.by_name || (m.source !== 'app' && 'จาก Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'รับ' : 'จ่าย'} ${fmt(m.qty)}</span></button></li>`).join('') || '<li><p>ยังไม่มีรายการ</p></li>';
+}
+const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.source === 'app' && m.created_at ? ' ' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; return `${d}/${mo}/${y}${t}`; };
+
+const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? 0 : /^\d+$/.test(v) ? Number(v) : NaN; };
+const qty = () => cur ? (cur.pack_size > 0 ? int('pal') * cur.pack_size : 0) + int('loose') : 0;
+function calc() {
+  if (!cur) return; const n = qty(), after = Number(cur.balance) + (dir === 'IN' ? n : -n), bad = !(n > 0) || after < 0 && dir === 'OUT';
+  $('calc').textContent = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : n ? `${fmt(n)} ชิ้น → คงเหลือ ${fmt(after)}` + (bad ? ' (ยอดไม่พอ)' : '') : 'ใส่จำนวน';
+  $('save').textContent = `${dir === 'IN' ? 'บันทึกรับเข้า' : 'บันทึกจ่ายออก'}${n > 0 ? ' ' + fmt(n) : ''}`; $('save').disabled = bad;
+}
+async function openItem(sku) {
+  cur = items.find(i => i.sku === sku); if (!cur) return; stop(); pending = null; $('move').reset(); $('err').textContent = '';
+  $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
+  $('l-pal').hidden = !(cur.pack_size > 0); $('t-pal').textContent = `พาเลท (${fmt(cur.pack_size)} ชิ้น)`;
+  const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  bal(); setDir(dir); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard();
+}
+const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>ชิ้นคงเหลือ</small>`;
+async function drawCard() {
+  const sku = cur.sku; let r; try { r = await store.card(sku); } catch (e) { $('err').textContent = why(e); return; }
+  if (cur?.sku !== sku) return; cardRows = r; armed = null; const undone = new Set(r.map(m => m.reverses).filter(Boolean));
+  $('card').innerHTML = r.map(m => `<tr><td>${when(m)}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([m.reverses && 'รายการกลับ', m.doc_no, m.lot && 'Lot ' + m.lot, m.car_no, m.shift, m.note, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ' (ทำรายการกลับแล้ว)' : m.source === 'app' && !m.reverses ? ` <button data-undo="${esc(m.id)}">ทำรายการกลับ</button>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>ยอดยกมา</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
+}
+async function post(m) {
+  const row = await store.post(m), it = items.find(i => i.sku === m.sku); it.balance = Number(row.balance_after); return row;
+}
+const fresh = async () => { items = (await store.items()).map(i => ({ ...i, balance: Number(i.balance), pack_size: Number(i.pack_size) })); codes = await store.codes(); if (cur) cur = items.find(i => i.sku === cur.sku); };
+
+// Scanning
+function found(text) {
+  const t = text.trim(), sku = items.find(i => i.sku === t.toUpperCase())?.sku || (Object.hasOwn(codes, t) ? codes[t] : null);
+  stop(); navigator.vibrate?.(80);
+  if (sku) return openItem(sku);
+  unknown = t; $('k-code').textContent = t; $('kq').value = ''; $('k-hits').innerHTML = ''; $('link').showModal();
+}
+const codeReader = new ZXing.MultiFormatReader(), canvas = document.createElement('canvas');
+codeReader.setHints(new Map([[ZXing.DecodeHintType.TRY_HARDER, true], [ZXing.DecodeHintType.POSSIBLE_FORMATS, ['CODE_128', 'CODE_39', 'CODE_93', 'EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'ITF', 'CODABAR', 'DATA_MATRIX'].map(f => ZXing.BarcodeFormat[f])]]));
+function read(src, w, h) {                        // text of the code in the picture, or null
+  const k = Math.min(1, 1280 / Math.max(w, h)); canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+  const x = canvas.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, canvas.width, canvas.height);
+  const p = x.getImageData(0, 0, canvas.width, canvas.height), qr = jsQR(p.data, p.width, p.height);
+  if (qr?.data) return qr.data;                   // jsQR for QR: ZXing misses large, sharp ones. ZXing for line barcodes.
+  try { return codeReader.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)))).getText(); } catch { return null; }
+}
+async function start() {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('เปิดกล้องไม่ได้ในหน้านี้ ใช้ "ถ่ายรูปโค้ดแทน"');
+  stop(); const run = scan = { stream: null }, v = $('video');
+  v.hidden = $('close').hidden = false; $('idle').hidden = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
+    if (scan !== run) return s.getTracks().forEach(t => t.stop());
+    run.stream = v.srcObject = s; await v.play();
+    const tick = () => { if (scan !== run) return; const t = v.videoWidth ? read(v, v.videoWidth, v.videoHeight) : null; t ? found(t) : setTimeout(tick, 120); }; tick();
+  } catch (e) { if (scan === run) { stop(); toast(e.name === 'NotFoundError' ? 'ไม่พบกล้องในเครื่องนี้' : 'กล้องใช้ไม่ได้ที่นี่ ใช้ "ถ่ายรูปโค้ดแทน" หรือเปิดใน Chrome / Safari'); } }
+}
+function stop() { scan?.stream?.getTracks().forEach(t => t.stop()); scan = null; $('video').srcObject = null; $('video').hidden = $('close').hidden = true; $('idle').hidden = false; }
+$('photo').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f), im = new Image();
+  try { im.src = u; await im.decode(); const t = read(im, im.naturalWidth, im.naturalHeight); if (!t) throw 0; found(t); } catch { toast('อ่านโค้ดในรูปไม่ได้ ถ่ายใกล้ขึ้นและให้โค้ดชัด'); } finally { URL.revokeObjectURL(u); }
+};
+
+// Files
+async function save(filename, blob) {
+  if (downloads) { try { await downloads.save({ filename, data: blob }); } catch (e) { if (e.code !== 'declined') toast('บันทึกไฟล์ไม่ได้ในหน้านี้ ลองเปิดในเบราว์เซอร์'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999);
+}
+const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
+const labelItems = () => items.filter(match($('lq').value)).filter(i => !$('lstock').checked || i.balance > 0);
+function drawLabels() { const l = labelItems(); $('pdf').textContent = `สร้างป้าย ${fmt(l.length)} รายการ`; $('pdf').disabled = !l.length; $('lprev').innerHTML = l.map(line).join('') || none; }
+function pdf() {
+  const d = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  labelItems().forEach((i, n) => {
+    if (n && n % 21 === 0) d.addPage(); const k = n % 21, x = 7 + k % 3 * 66, y = 15 + Math.floor(k / 3) * 38.1;
+    const q = qrcode(0, 'M'); q.addData(i.sku); q.make(); const c = q.getModuleCount(), s = 25 / c; d.setFillColor(0);
+    for (let r = 0; r < c; r++) for (let t = 0; t < c; t++) if (q.isDark(r, t)) d.rect(x + 3 + t * s, y + 3 + r * s, s + .02, s + .02, 'F');
+    d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text(i.sku, x + 3, y + 33);
+    d.setFont('helvetica', 'normal'); d.setFontSize(8); d.text(d.splitTextToSize(i.description, 31).slice(0, 5), x + 30, y + 7); d.setFontSize(7); d.text(d.splitTextToSize(i.customer || '', 31).slice(0, 1), x + 30, y + 27);
+  });
+  save('sm-qr-labels.pdf', d.output('blob'));
+}
+async function drawUsers() {
+  try { $('users').innerHTML = (await store.users()).map(u => `<li class="user" data-id="${esc(u.id)}"><label>${esc(u.email)}<input value="${esc(u.name)}" aria-label="ชื่อ"></label><label>สิทธิ์<select><option value="off">ปิด</option><option value="staff" ${u.active && u.role === 'staff' ? 'selected' : ''}>พนักงาน</option><option value="admin" ${u.active && u.role === 'admin' ? 'selected' : ''}>แอดมิน</option></select></label><button>บันทึก</button></li>`).join(''); } catch (e) { toast(why(e)); }
+}
+
+// Events
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.dir) setDir(b.dataset.dir); else if (b.dataset.v) show(b.dataset.v);
+  else if (b.dataset.sku) b.closest('#k-hits') ? linkTo(b.dataset.sku) : openItem(b.dataset.sku);
+  else if (b.dataset.undo) undo(b);
+});
+async function linkTo(sku) { try { await store.link(unknown, sku); codes[unknown] = sku; $('link').close(); toast('ผูกโค้ดแล้ว'); openItem(sku); } catch (e) { toast(why(e)); } }
+async function undo(b) {
+  if (armed !== b) { if (armed) armed.textContent = 'ทำรายการกลับ'; armed = b; b.textContent = 'กดอีกครั้งเพื่อยืนยัน'; return; }
+  b.disabled = true; b.mid ||= newId();
+  try { await post({ id: b.mid, sku: cur.sku, reverses: b.dataset.undo }); bal(); calc(); toast('ทำรายการกลับแล้ว'); await drawCard(); } catch (e) { b.disabled = false; $('err').textContent = why(e); toast(why(e)); }
+}
+$('move').onsubmit = async e => {
+  e.preventDefault(); const n = qty(); if (!(n > 0) || $('save').disabled) return; $('save').disabled = true; $('err').textContent = '';
+  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), shift: v('shift'), note: v('note') };
+  const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
+  try { await post({ id: pending.id, ...body }); pending = null; $('move').reset(); bal(); calc(); toast(`${dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); }
+  catch (x) { $('err').textContent = why(x); try { await fresh(); bal(); } catch {} calc(); }
+};
+$('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { cur = null; drawHits(); if (view !== 'scan') ({ items: drawItems, log: drawLog, label: drawLabels })[view]?.(); };
+$('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
+$('q').oninput = $('cust').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
+$('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
+$('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'admin' ? 'admin' : 'staff', active: r !== 'off' }); toast('บันทึกแล้ว'); } catch (x) { toast(why(x)); } };
+$('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
+$('github').onclick = () => store.github().catch(x => toast(why(x)));
+const out = async () => { await store.logout(); location.reload(); }; $('logout1').onclick = out; $('who').onclick = out;
+$('reset').onclick = e => { if (e.target.dataset.sure) { store.reset(); location.reload(); } else { e.target.dataset.sure = 1; e.target.textContent = 'กดอีกครั้งเพื่อล้าง'; } };
+document.addEventListener('visibilitychange', async () => { if (document.hidden) stop(); else if (cloud && me?.active) { try { await fresh(); if (cur) { bal(); calc(); drawCard(); } } catch {} } });
+
+async function boot() {
+  $('loading').hidden = false; $('login').hidden = true;
+  try {
+    me = await store.start(); if (!me) { $('login').hidden = false; return; }
+    if (cloud) { $('who').hidden = false; $('who').textContent = `${me.name} (ออก)`; }
+    if (!me.active) { $('wait').hidden = false; return; }
+    await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
+    $('cust').innerHTML = '<option value="">ทุกลูกค้า</option>' + [...new Set(items.map(i => i.customer).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join('');
+    setDir('OUT'); show('scan');
+  } catch (e) { toast(why(e)); $('loading').textContent = 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่'; return; }
+  finally { if (me !== undefined) $('loading').hidden = true; }
+}
+$('github').hidden = !CONFIG.GITHUB_LOGIN; boot(); window.claude?.use?.('downloads').then(d => downloads = d);
+}
