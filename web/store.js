@@ -57,5 +57,6 @@ class CloudStore {
   post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, p_dir: m.dir ?? null, p_qty: m.qty ?? null, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_reverses: m.reverses || null, ...(m.approved_by && { p_approved: m.approved_by }) })); }
   link(code, sku) { return this.ask(this.db.rpc('link_barcode', { p_code: code, p_sku: sku })); }
   users() { return this.ask(this.db.from('profiles').select('*').order('created_at')); }
+  approvers() { return this.ask(this.db.rpc('approvers')); }
   setUser(u) { return this.ask(this.db.rpc('set_user', { p_id: u.id, p_name: u.name, p_role: u.role, p_active: u.active })); }
 }

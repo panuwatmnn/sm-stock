@@ -76,6 +76,10 @@ begin
 exception when unique_violation then raise exception 'CODE_USED';
 end $$;
 
+-- Names to choose from under "Approved by": the active Store Admins. Everyone may read these names, not the accounts.
+create or replace function public.approvers() returns setof text language sql stable security definer set search_path = '' as
+$$ select name from public.profiles where active and role = 'admin' and name <> '' and public.is_active() order by name $$;
+
 create function public.set_user(p_id uuid, p_name text, p_role text, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -95,5 +99,5 @@ create policy read_codes on public.barcodes for select to authenticated using (p
 revoke all on public.profiles, public.items, public.moves, public.barcodes from anon, authenticated;
 grant select on public.profiles, public.items, public.moves, public.barcodes to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.is_active(), public.is_admin(), public.link_barcode(text,text),
+grant execute on function public.is_active(), public.approvers(), public.is_admin(), public.link_barcode(text,text),
   public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid,text), public.set_user(uuid,text,text,boolean) to authenticated;

@@ -15,10 +15,12 @@ begin execute q; return 'FAIL no error: '||want; exception when others then
 set role authenticated; set app.uid='00000000-0000-0000-0000-00000000000c';
 select case when count(*)=0 then 'ok   inactive user sees nothing' else 'FAIL inactive sees items' end from items;
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','IN',5)$$,'NOT_ALLOWED');
+select case when count(*)=0 then 'ok   no names for inactive' else 'FAIL names leak' end from approvers();
 set app.uid='00000000-0000-0000-0000-00000000000a';
 select set_user('00000000-0000-0000-0000-00000000000b','b','manager',true);
 select pg_temp.fails($$select set_user('00000000-0000-0000-0000-00000000000b','b','boss',true)$$,'profiles_role_check');
 set app.uid='00000000-0000-0000-0000-00000000000b';
+select case when string_agg(a,',')='a' then 'ok   approvers are the admins' else 'FAIL approvers' end from approvers() a;
 select pg_temp.fails($$update items set balance=999$$,'permission denied');
 select pg_temp.fails($$insert into moves(id,sku,dir,qty,balance_after) values (gen_random_uuid(),'T1','IN',1,1)$$,'permission denied');
 select pg_temp.fails($$select set_user('00000000-0000-0000-0000-00000000000b','b','admin',true)$$,'NOT_ALLOWED');

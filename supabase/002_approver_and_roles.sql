@@ -33,6 +33,11 @@ begin
   returning * into mv;
   return mv;
 end $$;
+-- Names to choose from under "Approved by": the active Store Admins. Everyone may read these names, not the accounts.
+create or replace function public.approvers() returns setof text language sql stable security definer set search_path = '' as
+$$ select name from public.profiles where active and role = 'admin' and name <> '' and public.is_active() order by name $$;
+revoke execute on function public.approvers() from public, anon;
+grant execute on function public.approvers() to authenticated;
 revoke execute on function public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid,text) from public, anon;
 grant execute on function public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid,text) to authenticated;
 commit;

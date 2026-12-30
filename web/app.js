@@ -251,7 +251,7 @@ const FLOW = [
   ['OUT', ['Issue', 'จ่ายออก', 'အထွက်'], [
     ['doc', ['Get the GIN / STN', 'รับเอกสาร GIN / STN', 'GIN / STN စာရွက် ယူပါ'], ['Pick the product it names', 'หยิบสินค้าให้ตรงกับเอกสาร', 'စာရွက်ပါ ပစ္စည်းကို ယူပါ']], SCAN,
     ['out', ['Tap Issue (−)', 'กด Issue (−)', 'Issue (−) ကို နှိပ်ပါ'], ['The red button', 'ปุ่มสีแดง', 'အနီရောင် ခလုတ်']],
-    ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Then GIN / STN No., Vehicle No. and who approved it', 'แล้วใส่เลขที่เอกสาร ทะเบียนรถ และหัวหน้าผู้อนุมัติ', 'ပြီးလျှင် စာရွက်အမှတ်၊ ယာဉ်အမှတ်နှင့် ခွင့်ပြုသူ ထည့်ပါ']],
+    ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Then GIN / STN No., Vehicle No. and who approved it', 'แล้วใส่เลขที่เอกสาร ทะเบียนรถ และ Store Admin ผู้อนุมัติ', 'ပြီးလျှင် စာရွက်အမှတ်၊ ယာဉ်အမှတ်နှင့် ခွင့်ပြုသူ ထည့်ပါ']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes down', 'ยอดในคลังลดลง', 'လက်ကျန် လျော့သွားမည်']]]],
   ['FIX', ['Entered it wrong?', 'บันทึกผิด?', 'မှားထည့်မိပါသလား?'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
@@ -280,13 +280,18 @@ const out = async () => { await store.logout(); location.reload(); }; $('logout1
 $('reset').onclick = () => { const b = $('reset'); if (b.dataset.sure) { store.reset(); location.reload(); } else { b.dataset.sure = 1; b.innerHTML = two('Tap again to clear', 'กดอีกครั้งเพื่อล้าง', 'ဖျက်ရန် ထပ်နှိပ်ပါ'); } };
 document.addEventListener('visibilitychange', async () => { if (document.hidden) stop(); else if (cloud && me?.active) { try { await fresh(); if (cur) { bal(); calc(); drawCard(); } } catch {} } });
 
+// Signed in, "Approved by" is chosen from the Store Admins' names; with no names to offer it stays a box to type in.
+async function drawBosses() {
+  let l = []; try { l = await store.approvers(); } catch {} if (!l.length) return;
+  const s = document.createElement('select'); s.id = 'boss'; s.innerHTML = '<option value="">None · ไม่ระบุ · မသတ်မှတ်</option>' + l.map(n => `<option>${esc(n)}</option>`).join(''); $('boss').replaceWith(s);
+}
 async function boot() {
   $('loading').hidden = false; $('login').hidden = true;
   try {
     me = await store.start(); if (!me) { $('login').hidden = false; return; }
     if (cloud) { $('who').hidden = false; $('who').innerHTML = `${esc(me.name)}<small>${flat('Sign Out', 'ออก', 'ထွက်ရန်')}</small>`; }
     if (!me.active) { $('wait').hidden = false; return; }
-    await fresh(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
+    await fresh(); if (cloud) drawBosses(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
     setDir(null); show('scan', true); follow();
   } catch (e) { toast(why(e)); $('loading').innerHTML = two('Could not load the data. Refresh to try again', 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่', 'ဒေတာ ဖွင့်၍ မရပါ။ Refresh လုပ်ပြီး ထပ်ကြိုးစားပါ'); return; }
   finally { if (me !== undefined) $('loading').hidden = true; }
