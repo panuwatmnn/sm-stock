@@ -1,7 +1,7 @@
 :root{color-scheme:light dark;--page:light-dark(#f2f4f6,#12171c);--bg:light-dark(#fff,#1c232b);--ink:light-dark(#1d2d3e,#eaf0f5);--soft:light-dark(#f5f7f9,#252e37);--line:light-dark(#d5dbe1,#3a4651);--mute:light-dark(#52667a,#a9b8c6);--key:light-dark(#0064d9,#4db1ff);--pick:light-dark(#e6f1fd,#17344f);--shell:light-dark(#fff,#1c232b);--in:light-dark(#1b6e2c,#6fd08a);--out:light-dark(#b5121b,#ff8f8f);--on:light-dark(#fff,#12171c);--side:240px;--bar:52px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai","Noto Sans Myanmar",system-ui,sans-serif;overflow-x:clip}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#qr svg{stroke:none}
 /* shell: bar on top, menu on the left */
 header{position:sticky;top:0;z-index:4;height:var(--bar);background:var(--shell);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
@@ -72,3 +72,8 @@ body:has(nav:not([hidden])) :is(main,#trial){margin-left:var(--side)}main{paddin
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
 #filter{padding-bottom:8px}#more-info{align-items:end}#more-info #shift{min-height:58px}[data-way=OUT] #shift{min-height:44px}
+.my{display:block;font-style:normal;font-size:12.5px;font-weight:500;line-height:1.7;color:var(--mute)}button .my,.btn .my,#s-dir .my{color:inherit}h2 .my{font-size:14px}nav .my{color:var(--mute)}
+h1 .th,h1 .my{display:inline;font-size:12px;line-height:1.5}h1 .th::after,#i-bal .th::after,nav h2 .th::after{content:" · "}h1{line-height:1.2}h1 .th{margin-left:0}h1 .th::before{content:"";display:block}
+label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";display:block}#i-bal .my{display:inline;font-size:13px}nav h2{flex-wrap:wrap}.btn .th{display:block}.btn .th::before,.btn .th::after{content:none!important}.btn .my{display:block}
+#s-dir .my,#yes .my{font-size:16px}
+.head button{white-space:nowrap;flex:none}label .th::before{content:none}label>span>.th,label .my{display:block}
