@@ -6,57 +6,57 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><button id="menu" aria-label="เมนู" aria-expanded="false" aria-controls="side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>สต็อกการ์ด SM</h1><button id="who" class="plain" hidden></button></header>
+<header><button id="menu" aria-label="เมนู" aria-expanded="false" aria-controls="side" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>SM Stock<i class="th">สต็อกการ์ด SM</i></h1><button id="who" class="plain" hidden></button></header>
 <p id="trial" hidden>โหมดทดลอง: รายการที่ทำเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น <button id="reset" class="link">ล้างรายการทดลอง</button></p>
 <main>
 <p id="loading">กำลังโหลด…</p>
-<form id="login" hidden><h2>เข้าสู่ระบบ</h2>
-<label>อีเมล<input id="email" type="email" autocomplete="username" required></label>
-<label>รหัสผ่าน<input id="password" type="password" autocomplete="current-password" required></label>
-<button class="main">เข้าสู่ระบบ</button><button type="button" id="github">เข้าด้วย GitHub</button></form>
-<section id="wait" hidden><h2>รอแอดมินเปิดสิทธิ์</h2><p>บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่ได้รับสิทธิ์ดูสต็อก</p><button id="logout1">ออกจากระบบ</button></section>
+<form id="login" hidden><h2>Sign In<i class="th">เข้าสู่ระบบ</i></h2>
+<label>Email<i class="th">อีเมล</i><input id="email" type="email" autocomplete="username" required></label>
+<label>Password<i class="th">รหัสผ่าน</i><input id="password" type="password" autocomplete="current-password" required></label>
+<button class="main">Sign In<i class="th">เข้าสู่ระบบ</i></button><button type="button" id="github">เข้าด้วย GitHub</button></form>
+<section id="wait" hidden><h2>Waiting for Access<i class="th">รอแอดมินเปิดสิทธิ์</i></h2><p>บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่ได้รับสิทธิ์ดูสต็อก</p><button id="logout1">ออกจากระบบ</button></section>
 
-<section id="v-scan" class="view" hidden>
-<div id="cam"><video id="video" playsinline muted hidden></video><div id="idle"><button id="open" class="main">เปิดกล้องสแกน</button><label class="btn">ถ่ายรูปโค้ดแทน<input id="photo" type="file" accept="image/*" capture="environment"></label></div><button id="close" hidden>ปิดกล้อง</button></div>
+<section id="v-scan" class="view" hidden><h2>Scan In / Out<i class="th">สแกน รับ / จ่าย</i></h2>
+<div id="cam"><video id="video" playsinline muted hidden></video><div id="idle"><button id="open" class="main">Open Camera<i class="th">เปิดกล้องสแกน</i></button><label class="btn">Take a Photo<i class="th">ถ่ายรูปโค้ดแทน</i><input id="photo" type="file" accept="image/*" capture="environment"></label></div><button id="close" hidden>Close Camera<i class="th">ปิดกล้อง</i></button></div>
 <p>ใช้เครื่องสแกน Handheld: เปิดหน้านี้ไว้แล้วยิงโค้ดได้เลย</p>
-<label>หรือพิมพ์รหัส ชื่อ ลูกค้า<input id="find" type="search" autocomplete="off" placeholder="เช่น CTM-002"></label>
+<label>Search<i class="th">หรือพิมพ์รหัส ชื่อ ลูกค้า</i><input id="find" type="search" autocomplete="off" placeholder="เช่น CTM-002"></label>
 <ul id="hits" class="list"></ul>
 </section>
 
-<section id="v-items" class="view" hidden>
-<div id="total"><small>ของในคลังตอนนี้</small><p id="t-all"></p><p id="t-more"></p></div>
-<div class="row" id="day"><div><small>รับเข้าวันนี้</small><b id="d-in" class="IN"></b></div><div><small>จ่ายออกวันนี้</small><b id="d-out" class="OUT"></b></div></div>
+<section id="v-items" class="view" hidden><h2>Stock Overview<i class="th">สต็อกคงเหลือ</i></h2>
+<div id="total"><h3>Total Stock<i class="th">ของในคลังตอนนี้</i></h3><p id="t-all"></p><p id="t-more"></p></div>
+<div class="row" id="day"><div><h3>Received Today<i class="th">รับเข้าวันนี้</i></h3><b id="d-in" class="IN"></b></div><div><h3>Issued Today<i class="th">จ่ายออกวันนี้</i></h3><b id="d-out" class="OUT"></b></div></div>
 <div id="cats" role="group" aria-label="กลุ่มสินค้า"></div>
-<details id="filter"><summary>ค้นหา / กรองลูกค้า</summary><div class="row"><label>ค้นหา<input id="q" type="search" autocomplete="off"></label><label>ลูกค้า<select id="cust"></select></label></div>
-<label class="check"><input id="instock" type="checkbox" checked>เฉพาะที่มียอด</label></details>
-<p id="sum"></p><div class="sheet"><div id="cols" aria-hidden="true"><span>สินค้า</span><span>รหัส</span><span>ขนาด</span><span>ลูกค้า</span><span>เทียบกัน</span><span>คงเหลือ (ชิ้น)</span></div><ul id="items" class="list"></ul></div></section>
+<details id="filter"><summary><span>Search / Filter<i class="th">ค้นหา / กรองลูกค้า</i></span></summary><div class="row"><label>Search<i class="th">ค้นหา</i><input id="q" type="search" autocomplete="off"></label><label>Customer<i class="th">ลูกค้า</i><select id="cust"></select></label></div>
+<label class="check"><input id="instock" type="checkbox" checked><span>In Stock Only<i class="th">เฉพาะที่มียอด</i></span></label></details>
+<p id="sum"></p><div class="sheet"><div id="cols" aria-hidden="true"><span>Product<i class="th">สินค้า</i></span><span>Code<i class="th">รหัส</i></span><span>Size<i class="th">ขนาด</i></span><span>Customer<i class="th">ลูกค้า</i></span><span>Compare<i class="th">เทียบกัน</i></span><span>Balance (pcs.)<i class="th">คงเหลือ (ชิ้น)</i></span></div><ul id="items" class="list"></ul></div></section>
 
-<section id="v-log" class="view" hidden><div class="head"><h2>รายการล่าสุด</h2><button id="csv">ส่งออก CSV</button></div><ul id="log" class="list"></ul></section>
+<section id="v-log" class="view" hidden><div class="head"><h2>Transaction History<i class="th">ประวัติรายการล่าสุด</i></h2><button id="csv">Export CSV<i class="th">ส่งออก CSV</i></button></div><ul id="log" class="list"></ul></section>
 
-<section id="v-label" class="view" hidden><h2>ป้าย QR</h2><p>ได้ไฟล์ PDF ขนาด A4 หน้าละ 21 ป้าย (63 × 38 มม.) สำหรับรายการที่ค้นเจอ</p>
-<label>ค้นหา<input id="lq" type="search" autocomplete="off"></label><label class="check"><input id="lstock" type="checkbox" checked>เฉพาะที่มียอด</label>
+<section id="v-label" class="view" hidden><h2>QR Labels<i class="th">พิมพ์ป้าย QR</i></h2><p>ได้ไฟล์ PDF ขนาด A4 หน้าละ 21 ป้าย (63 × 38 มม.) สำหรับรายการที่ค้นเจอ</p>
+<label>Search<i class="th">ค้นหา</i><input id="lq" type="search" autocomplete="off"></label><label class="check"><input id="lstock" type="checkbox" checked><span>In Stock Only<i class="th">เฉพาะที่มียอด</i></span></label>
 <button id="pdf" class="main"></button><ul id="lprev" class="list"></ul></section>
 
-<section id="v-users" class="view" hidden><h2>ผู้ใช้</h2><ul id="users" class="list"></ul></section>
+<section id="v-users" class="view" hidden><h2>Users<i class="th">ผู้ใช้งาน</i></h2><ul id="users" class="list"></ul></section>
 </main>
-<nav id="side" hidden aria-label="เมนูหลัก"><h2>งานคลัง</h2><button data-v="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>สแกน รับ / จ่าย</button><h2>รายงาน</h2><button data-v="items"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>สต็อกคงเหลือ</button><button data-v="log"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>ประวัติรายการ</button><h2>เครื่องมือ</h2><button data-v="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg>พิมพ์ป้าย QR</button><button data-v="users" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.500-5.500 6-5.500s6 2 6 5.500M16 5a3.500 3.500 0 0 1 0 6.500M17.500 15c2.200.6 3.500 2.300 3.500 5"/></svg>ผู้ใช้งาน</button></nav><div id="shade" hidden></div>
+<nav id="side" hidden aria-label="เมนูหลัก"><h2>Warehouse<i class="th">งานคลัง</i></h2><button data-v="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg><span>Scan In / Out<i class="th">สแกน รับ / จ่าย</i></span></button><h2>Reports<i class="th">รายงาน</i></h2><button data-v="items"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Stock Overview<i class="th">สต็อกคงเหลือ</i></span></button><button data-v="log"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Transaction History<i class="th">ประวัติรายการ</i></span></button><h2>Tools<i class="th">เครื่องมือ</i></h2><button data-v="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg><span>QR Labels<i class="th">พิมพ์ป้าย QR</i></span></button><button data-v="users" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.500-5.500 6-5.500s6 2 6 5.500M16 5a3.500 3.500 0 0 1 0 6.500M17.500 15c2.200.6 3.500 2.300 3.500 5"/></svg><span>Users<i class="th">ผู้ใช้งาน</i></span></button></nav><div id="shade" hidden></div>
 
-<dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
+<dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">Close<i class="th">ปิด</i></button></div>
 <p id="i-sub"></p><p id="i-bal"></p>
-<form id="move"><p id="ask">รับเข้าหรือจ่ายออก?</p><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">รับเข้า<small>ของเข้าคลัง (+)</small></button><button type="button" data-dir="OUT">จ่ายออก<small>ของออกจากคลัง (−)</small></button></div>
+<form id="move"><p id="ask">Receive or Issue?<i class="th">รับเข้าหรือจ่ายออก?</i></p><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">Receive (+)<i class="th">รับเข้าคลัง</i></button><button type="button" data-dir="OUT">Issue (−)<i class="th">จ่ายออกจากคลัง</i></button></div>
 <div id="entry" hidden><div id="l-pal"><label for="pal" id="t-many"></label><div class="step"><button type="button" id="less" aria-label="ลด 1 พาเลท">−</button><input id="pal" inputmode="numeric" autocomplete="off"><button type="button" id="more" aria-label="เพิ่ม 1 พาเลท">+</button></div><small id="t-pal"></small></div>
-<button type="button" id="odd">มีเศษไม่เต็มพาเลท</button><label id="l-loose"><span id="t-loose"></span><input id="loose" inputmode="numeric" autocomplete="off"></label>
+<button type="button" id="odd"></button><label id="l-loose"><span id="t-loose"></span><input id="loose" inputmode="numeric" autocomplete="off"></label>
 <p id="calc" aria-live="polite"></p>
-<div class="row" id="more-info"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label id="l-lot">Lot<input id="lot" autocomplete="off"></label></div>
+<div class="row" id="more-info"><label id="l-doc">GIN / STN No.<i class="th">เลขที่เอกสาร</i><input id="doc" autocomplete="off"></label><label id="l-car">Vehicle No.<i class="th">ทะเบียนรถ</i><input id="car" autocomplete="off"></label><label id="l-shift">Shift<i class="th">กะ</i><select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label id="l-lot">Lot No.<i class="th">เลข Lot</i><input id="lot" autocomplete="off"></label></div>
 <p id="lots" aria-live="polite"></p>
-<label>หมายเหตุ<input id="note" autocomplete="off"></label>
-<button id="save" class="main">ตรวจสอบก่อนบันทึก</button></div>
-<div id="sure" tabindex="-1" hidden><p id="s-dir"></p><p id="s-qty"></p><p id="s-how"></p><p id="s-lot"></p><p id="s-twice"></p><p id="s-bal"></p><button type="button" id="yes"></button><button type="button" id="edit">กลับไปแก้</button></div>
+<label>Remark<i class="th">หมายเหตุ</i><input id="note" autocomplete="off"></label>
+<button id="save" class="main">Review<i class="th">ตรวจสอบก่อนบันทึก</i></button></div>
+<div id="sure" tabindex="-1" hidden><p id="s-dir"></p><p id="s-qty"></p><p id="s-how"></p><p id="s-lot"></p><p id="s-twice"></p><p id="s-bal"></p><button type="button" id="yes"></button><button type="button" id="edit">Edit<i class="th">กลับไปแก้</i></button></div>
 <p id="err" role="alert"></p></form>
-<h3>สต็อกการ์ด</h3><div class="scroll"><table><thead><tr><th>วันที่</th><th>รับ</th><th>จ่าย</th><th>คงเหลือ</th><th>รายละเอียด</th></tr></thead><tbody id="card"></tbody></table></div>
-<details><summary>QR ของสินค้านี้</summary><div id="qr"></div></details></dialog>
+<h3>Stock Card<i class="th">สต็อกการ์ด</i></h3><div class="scroll"><table><thead><tr><th>Date<i class="th">วันที่</i></th><th>In<i class="th">รับ</i></th><th>Out<i class="th">จ่าย</i></th><th>Balance<i class="th">คงเหลือ</i></th><th>Details<i class="th">รายละเอียด</i></th></tr></thead><tbody id="card"></tbody></table></div>
+<details><summary><span>Item QR Code<i class="th">QR ของสินค้านี้</i></span></summary><div id="qr"></div></details></dialog>
 
-<dialog id="link"><div class="head"><h2>ไม่รู้จักโค้ดนี้</h2><button id="k-close">ปิด</button></div><p id="k-code"></p><p>เลือกสินค้าเพื่อผูกกับโค้ดนี้ ครั้งต่อไปสแกนแล้วจะเจอทันที</p><label>ค้นหาสินค้า<input id="kq" type="search" autocomplete="off"></label><ul id="k-hits" class="list"></ul></dialog>
+<dialog id="link"><div class="head"><h2>Unknown Code<i class="th">ไม่รู้จักโค้ดนี้</i></h2><button id="k-close">Close<i class="th">ปิด</i></button></div><p id="k-code"></p><p>เลือกสินค้าเพื่อผูกกับโค้ดนี้ ครั้งต่อไปสแกนแล้วจะเจอทันที</p><label>Search Product<i class="th">ค้นหาสินค้า</i><input id="kq" type="search" autocomplete="off"></label><ul id="k-hits" class="list"></ul></dialog>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
