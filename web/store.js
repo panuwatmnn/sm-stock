@@ -61,7 +61,8 @@ class TrialStore {
 const pairs = (rows, olds) => { const was = Object.fromEntries(olds.map(m => [m.id, m])), now = Object.fromEntries(rows.filter(m => m.corrects).map(m => [m.corrects, m])); return rows.filter(m => m.reverses).reverse().map(by => ({ by, was: was[by.reverses], now: now[by.reverses] })).filter(c => c.was); };
 
 class CloudStore {
-  constructor() { this.db = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, { auth: { flowType: 'pkce' } }); }
+  // implicit: a reset link asked for on a computer must also open on a phone
+  constructor() { this.db = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, { auth: { flowType: 'implicit' } }); }
   async ask(q) { const { data, error } = await q; if (error) throw Error(error.message); return data; }
   async start() {
     const { data } = await this.db.auth.getSession(); if (!data.session) return null;
@@ -69,6 +70,16 @@ class CloudStore {
   }
   async login(email, password) { const { error } = await this.db.auth.signInWithPassword({ email, password }); if (error) throw Error('LOGIN'); }
   async github() { const { error } = await this.db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } }); if (error) throw Error('LOGIN'); }
+  async password(old, now) {       // the current password first: a phone may be left signed in
+    if (old !== null) {               // null: came from the link in the email
+      const { data } = await this.db.auth.getUser(), a = await this.db.auth.signInWithPassword({ email: data.user?.email, password: old });
+      if (a.error) throw Error(a.error.status === 400 ? 'WRONG_PASS' : a.error.message);
+    }
+    const { error } = await this.db.auth.updateUser({ password: now });
+    if (error) throw Error({ weak_password: 'WEAK_PASS', same_password: 'SAME_PASS' }[error.code] || error.message);
+    try { await this.db.auth.signOut({ scope: 'others' }); } catch {}
+  }
+  async forgot(email) { const { error } = await this.db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw Error(error.status === 429 ? 'TOO_MANY' : /not authorized|sending/i.test(error.message) ? 'NO_MAIL' : error.message); }
   logout() { return this.db.auth.signOut(); }
   items() { return this.ask(this.db.from('items').select('*').order('sku')); }
   async codes() { return Object.fromEntries((await this.ask(this.db.from('barcodes').select('code,sku'))).map(c => [c.code, c.sku])); }

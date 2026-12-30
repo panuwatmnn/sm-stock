@@ -12,8 +12,8 @@ nav{position:fixed;inset:var(--bar) auto 0 0;width:min(280px,84vw);background:va
 nav h2{font-size:14px;font-weight:700;padding:14px 12px 4px;display:flex;gap:6px;align-items:baseline}nav h2 .th{font-size:13px}
 nav button{flex-direction:row;text-align:start;border:0;background:none;justify-content:flex-start;gap:12px;width:100%;padding:8px 12px;font-weight:500;border-radius:6px}nav svg{width:22px;height:22px;flex:none;color:var(--mute)}
 nav [aria-current]{background:var(--pick);color:var(--key);font-weight:600;box-shadow:inset 3px 0 var(--key)}nav .th{color:var(--mute)}nav [aria-current] svg{color:var(--key)}
-main{max-width:1200px;padding:16px;margin:auto}.view,#login,#wait{display:grid;gap:12px}
-#login,#wait{max-width:400px;margin:32px auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:24px}
+main{max-width:1200px;padding:16px;margin:auto}.view,#login,#lost,#wait{display:grid;gap:12px}
+#login,#lost,#wait{max-width:400px;margin:32px auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:24px}
 #trial{margin:0;padding:6px 16px;background:var(--pick);font-size:14px}
 /* controls */
 button,.btn{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
@@ -102,3 +102,5 @@ label .th,label .my,label>span>.th{display:inline}label .th::before{content:"";d
 .tag{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;background:var(--pick);font-size:14px;font-weight:600}.tag.OUT{background:light-dark(#fdecec,#4a1f22)}.tag .th,.tag .my{display:inline;margin-left:6px;color:inherit}.old td{color:var(--mute)}.old td b{font-weight:500}
 #fixes li>button>span,#dups li>button>span{width:100%}#fixes p,#dups p{padding-inline:0;padding-bottom:0}[data-fix]{display:flex;margin-top:6px;padding:6px 14px;border-color:var(--key);color:var(--key)}.was{margin:6px 0 0;font-size:15px}.why{margin:8px 0;font-size:15px;font-weight:600}#fixes small b{display:inline;font-size:inherit}#l-dmon{max-width:320px;margin-bottom:14px}
 #n-dup{margin-left:auto;min-width:26px;padding:2px 8px;border-radius:99px;background:var(--out);color:var(--on);font-size:14px;text-align:center}
+#pass{display:grid;gap:14px;max-width:440px;padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}#p-err{margin:0;color:var(--out);font-weight:600}#p-err:empty{display:none}#p-err i{color:inherit}
+#l-msg,#lost p,#p-hi{margin:0}#l-msg:empty{display:none}#l-msg{font-weight:600}#l-msg.bad{color:var(--out)}#l-msg.bad i{color:inherit}#p-hi b{display:block;margin-top:4px;overflow-wrap:anywhere}#login #forgot{justify-self:start}

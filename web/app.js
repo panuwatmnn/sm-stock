@@ -1,6 +1,7 @@
 {
 const $ = i => document.getElementById(i), all = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), fmt = n => Number(n).toLocaleString('en-US');
+let reset = /[#&]type=recovery(&|$)/.test(location.hash), badLink = !reset && /[#&]error(_code)?=/.test(location.hash);      // opened from the link in a password email; read before the sign-in library clears it
 const cloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY), store = cloud ? new CloudStore() : new TrialStore();
 const two = (en, th, my) => `${esc(en)}<i class="th">${esc(th)}</i><i class="my" lang="my">${esc(my)}</i>`;      // every text: English, Thai, Myanmar
 const say = m => Array.isArray(m) ? two(...m) : esc(m), flat = (...m) => m.join(' · ');
@@ -9,6 +10,10 @@ const MSG = {
   ALREADY_REVERSED: ['Already corrected', 'รายการนี้ถูกแก้ไขไปแล้ว', 'ဤစာရင်းကို ပြင်ပြီးပါပြီ'], BAD_REVERSE: ['This entry cannot be corrected', 'รายการนี้แก้ไขไม่ได้', 'ဤစာရင်းကို ပြင်၍ မရပါ'],
   BAD_QTY: ['Invalid quantity', 'จำนวนไม่ถูกต้อง', 'အရေအတွက် မမှန်ပါ'], CODE_USED: ['This code belongs to another product', 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', 'ဤကုဒ်ကို အခြားပစ္စည်းတွင် သုံးထားပါသည်'],
   LOGIN: ['Sign-in failed. Check the email and password', 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน', 'ဝင်ရောက်၍ မရပါ။ အီးမေးလ်နှင့် စကားဝှက်ကို စစ်ပါ'], SAVE: ['This browser cannot save data', 'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้', 'ဤဘရောက်ဇာတွင် ဒေတာ သိမ်း၍ မရပါ'],
+  NO_MAIL: ['The email could not be sent. Tell the Store Admin', 'ส่งอีเมลไม่สำเร็จ แจ้ง Store Admin', 'အီးမေးလ် ပို့၍ မရပါ။ Store Admin ကို ပြောပါ'], TOO_MANY: ['Too many requests. Wait a while and try again', 'ขอบ่อยเกินไป รอสักพักแล้วลองใหม่', 'အကြိမ်များလွန်းသည်။ ခဏစောင့်ပြီး ထပ်ကြိုးစားပါ'],
+  BAD_LINK: ['This link has expired or was already used. Ask for a new one', 'ลิงก์นี้หมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่ได้เลย', 'ဤလင့်ခ် သက်တမ်းကုန်သွားပြီ သို့မဟုတ် သုံးပြီးပါပြီ။ လင့်ခ်အသစ် တောင်းပါ'],
+  WRONG_PASS: ['The current password is not correct', 'รหัสผ่านเดิมไม่ถูกต้อง', 'လက်ရှိ စကားဝှက် မမှန်ပါ'], SAME_PASS: ['Use a password different from the current one', 'รหัสผ่านใหม่ต้องไม่ซ้ำกับของเดิม', 'လက်ရှိ စကားဝှက်နှင့် မတူသည်ကို သုံးပါ'],
+  WEAK_PASS: ['Too easy to guess. Use 8 characters or more, with letters and numbers', 'เดาง่ายเกินไป ใช้ 8 ตัวขึ้นไป มีทั้งตัวอักษรและตัวเลข', 'ခန့်မှန်းရ လွယ်လွန်းသည်။ စာလုံးနှင့် ဂဏန်းပါသော ၈ လုံးနှင့်အထက် သုံးပါ'], NOT_SAME: ['The two new passwords are not the same', 'รหัสผ่านใหม่สองช่องไม่ตรงกัน', 'စကားဝှက်အသစ် နှစ်ခု မတူပါ'],
   DUP_LOT: ['This Lot was already received', 'Lot นี้รับเข้าไปแล้ว', 'ဤ Lot ကို လက်ခံပြီးပါပြီ'], NO_REASON: ['Choose the reason', 'เลือกเหตุผลที่แก้', 'အကြောင်းရင်းကို ရွေးပါ'],
   NOT_YOURS: ['Only your own entry, on the same day. Ask the Store Admin', 'แก้ได้เฉพาะรายการของตัวเองภายในวันนั้น ให้ Store Admin แก้ให้', 'မိမိစာရင်းကို ထိုနေ့အတွင်းသာ ပြင်နိုင်သည်။ Store Admin ကို ပြောပါ'],
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
@@ -32,7 +37,7 @@ function setDir(d) {                                // null = not chosen yet: th
   calc();
 }
 // Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
-const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'] };
+const PAGES = { scan: ['scan', 'Scan In / Out'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'], pass: ['password', 'Change Password'] };
 const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
 function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
   try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
@@ -41,7 +46,7 @@ function follow() {                                 // open what the address say
   if (!me?.active) return; const r = here(); if ($('link').open) $('link').close();
   if (r.sku && items.some(i => i.sku === r.sku)) { if (cur?.sku !== r.sku || !$('item').open) openItem(r.sku, true); return; }
   if ('sku' in r) toast(['No product at this link', 'ไม่พบสินค้าในลิงก์นี้', 'ဤလင့်ခ်တွင် ပစ္စည်း မတွေ့ပါ']);
-  const v = r.v && (r.v !== 'users' || me.role === 'admin') ? r.v : 'scan';
+  const v = r.v && (r.v !== 'users' || me.role === 'admin') && (r.v !== 'pass' || cloud) ? r.v : 'scan';
   if (v !== view || document.querySelector('.view:not([hidden])') === null) show(v, true); if (v !== r.v) address(PAGES[v][0], true);
   if ($('item').open) $('item').close();
 }
@@ -387,6 +392,21 @@ $('ways').onclick = e => { const b = e.target.closest('button'); if (b) { way = 
 all('[data-xls]').forEach(b => b.onclick = async () => { b.disabled = true; try { await EXPORT[b.dataset.xls](); } catch (e) { toast(why(e)); } finally { b.disabled = false; } });
 $('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'off' ? 'staff' : r, active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
 $('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
+// Forgot password: the answer is the same whether or not the email has an account, so nobody can test addresses.
+const lost = (o, m) => { $('login').hidden = o; $('lost').hidden = !o; $('l-msg').className = m ? 'bad' : ''; $('l-msg').innerHTML = m ? say(m) : ''; if (o) { $('l-mail').value = $('email').value; $('l-mail').focus(); } };
+$('forgot').onclick = () => lost(true); $('l-back').onclick = () => lost(false);
+$('lost').onsubmit = async e => {
+  e.preventDefault(); $('l-go').disabled = true; $('l-msg').textContent = ''; let m = ['If this email has an account, the link is on its way. Check the Spam folder too', 'ถ้าอีเมลนี้มีบัญชี ระบบส่งลิงก์ให้แล้ว ดูในโฟลเดอร์สแปมด้วย', 'ဤအီးမေးလ်တွင် အကောင့်ရှိလျှင် လင့်ခ် ပို့ပြီးပါပြီ။ Spam ဖိုင်တွဲကိုလည်း ကြည့်ပါ'], bad = '';
+  try { await store.forgot($('l-mail').value.trim()); } catch (x) { m = why(x); bad = 'bad'; } $('l-msg').className = bad; $('l-msg').innerHTML = say(m); $('l-go').disabled = false;
+};
+function resetView(on) { reset = on; const o = $('p-old'); o.required = !on; o.closest('label').hidden = on; $('p-hi').hidden = !on; $('p-hi').querySelector('b').textContent = on ? me.email || '' : ''; $('p-mail').value = me.email || ''; $('v-pass').hidden = !on; }
+$('p-see').onchange = () => ['p-old', 'p-new', 'p-two'].forEach(i => $(i).type = $('p-see').checked ? 'text' : 'password');
+$('pass').onsubmit = async e => {
+  e.preventDefault(); const [old, now, two2] = ['p-old', 'p-new', 'p-two'].map((i, n) => reset && !n ? null : $(i).value), bad = now.length < 8 ? 'WEAK_PASS' : now !== two2 ? 'NOT_SAME' : now === old ? 'SAME_PASS' : ''; $('p-err').textContent = '';
+  if (bad) return $('p-err').innerHTML = say(MSG[bad]); $('p-go').disabled = true;
+  try { await store.password(old, now); $('pass').reset(); if (reset) { resetView(false); boot(); } $('p-see').onchange(); $('p-mail').value = me.email || ''; toast(['Password changed', 'เปลี่ยนรหัสผ่านแล้ว', 'စကားဝှက် ပြောင်းပြီးပါပြီ']); }
+  catch (x) { $('p-err').innerHTML = say(why(x)); } finally { $('p-go').disabled = false; }
+};
 $('github').onclick = () => store.github().catch(x => toast(why(x)));
 const out = async () => { await store.logout(); location.reload(); }; $('logout1').onclick = out; $('who').onclick = out;
 $('reset').onclick = () => { const b = $('reset'); if (b.dataset.sure) { store.reset(); location.reload(); } else { b.dataset.sure = 1; b.innerHTML = two('Tap again to clear', 'กดอีกครั้งเพื่อล้าง', 'ဖျက်ရန် ထပ်နှိပ်ပါ'); } };
@@ -400,10 +420,11 @@ async function drawBosses() {
 async function boot() {
   $('loading').hidden = false; $('login').hidden = true;
   try {
-    me = await store.start(); if (!me) { $('login').hidden = false; return; }
+    me = await store.start(); if (!me) { if (badLink || reset) { reset = badLink = false; lost(true, MSG.BAD_LINK); } else $('login').hidden = false; return; }
+    if (reset) return resetView(true);
     if (cloud) { $('who').hidden = false; $('who').innerHTML = `${esc(me.name)}<small>${flat('Sign Out', 'ออก', 'ထွက်ရန်')}</small>`; }
     if (!me.active) { $('wait').hidden = false; return; }
-    await fresh(); if (cloud) drawBosses(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin';
+    await fresh(); if (cloud) drawBosses(); $('trial').hidden = cloud; document.querySelector('nav').hidden = $('menu').hidden = false; document.querySelector('[data-v=users]').hidden = me.role !== 'admin'; document.querySelector('[data-v=pass]').hidden = !cloud; $('p-mail').value = me.email || '';
     fillMonths('month'); fillMonths('dmon'); countDups(); setDir(null); show('scan', true); follow();
   } catch (e) { toast(why(e)); $('loading').innerHTML = two('Could not load the data. Refresh to try again', 'โหลดข้อมูลไม่สำเร็จ รีเฟรชเพื่อลองใหม่', 'ဒေတာ ဖွင့်၍ မရပါ။ Refresh လုပ်ပြီး ထပ်ကြိုးစားပါ'); return; }
   finally { if (me !== undefined) $('loading').hidden = true; }
