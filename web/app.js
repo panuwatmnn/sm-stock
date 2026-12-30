@@ -115,7 +115,7 @@ function calc() {
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
 async function openItem(sku, quiet) {
   cur = items.find(i => i.sku === sku); if (!cur) return; menu(false); if (!quiet) address('item/' + encodeURIComponent(sku)); document.title = `${cur.description} · Finished Goods Stock`; stop(); pending = null; $('move').reset(); $('err').textContent = '';
-  $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
+  $('i-name').textContent = cur.description; $('i-size').textContent = cur.type_size || ''; $('i-sub').textContent = [cur.sku, cur.customer].filter(Boolean).join(' · ');
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
   cardRows = []; bal(); setDir(null); const ways = all('#move [data-dir]'); ways.forEach(b => b.disabled = true); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard(); if (cur?.sku === sku) ways.forEach(b => b.disabled = false);
 }
@@ -224,7 +224,7 @@ async function undo(b) {
 }
 $('move').onsubmit = e => {                          // first show what will be saved, in full
   e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
-  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = [$('lot').value.trim() && `Lot ${$('lot').value.trim()}`, dir === 'OUT' && $('boss').value.trim() && `Approved by ${$('boss').value.trim()}`].filter(Boolean).join(' · '); $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်');
+  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); $('s-item').innerHTML = `<b>${esc(cur.description)}</b><span>${esc(cur.type_size || '')}</span><span>${esc(cur.sku)}</span>`; $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = [$('lot').value.trim() && `Lot ${$('lot').value.trim()}`, dir === 'OUT' && $('boss').value.trim() && `Approved by ${$('boss').value.trim()}`].filter(Boolean).join(' · '); $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်');
   $('entry').hidden = true; $('sure').hidden = false; $('sure').focus({ preventScroll: true }); $('item').scrollTop = 0;                          // not on the button: a stray Enter must not save
 };
 $('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; };
