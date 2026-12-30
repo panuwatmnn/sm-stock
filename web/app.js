@@ -6,6 +6,7 @@ const cloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY), store = cloud ? ne
 const two = (en, th, my) => `${esc(en)}<i class="th">${esc(th)}</i><i class="my" lang="my">${esc(my)}</i>`;      // every text: English, Thai, Myanmar
 const say = m => Array.isArray(m) ? two(...m) : esc(m), flat = (...m) => m.join(' · ');
 const MSG = {
+  ISSUED: ['These goods were already issued. Correct or cancel the issue first', 'ของที่รับเข้านี้ถูกจ่ายออกไปแล้ว ยอดจะติดลบ ให้แก้หรือยกเลิกรายการจ่ายออกก่อน', 'ဤပစ္စည်းကို ထုတ်ပေးပြီးပါပြီ။ အထွက်စာရင်းကို အရင် ပြင်ပါ သို့မဟုတ် ပယ်ဖျက်ပါ'],
   NOT_ENOUGH: ['Not enough stock', 'ยอดคงเหลือไม่พอจ่าย', 'လက်ကျန် မလုံလောက်ပါ'], NOT_ALLOWED: ['This account has no permission', 'บัญชีนี้ไม่มีสิทธิ์', 'ဤအကောင့်တွင် ခွင့်ပြုချက် မရှိပါ'],
   ALREADY_REVERSED: ['Already corrected', 'รายการนี้ถูกแก้ไขไปแล้ว', 'ဤစာရင်းကို ပြင်ပြီးပါပြီ'], BAD_REVERSE: ['This entry cannot be corrected', 'รายการนี้แก้ไขไม่ได้', 'ဤစာရင်းကို ပြင်၍ မရပါ'],
   BAD_QTY: ['Invalid quantity', 'จำนวนไม่ถูกต้อง', 'အရေအတွက် မမှန်ပါ'], CODE_USED: ['This code belongs to another product', 'โค้ดนี้ผูกกับสินค้าอื่นแล้ว', 'ဤကုဒ်ကို အခြားပစ္စည်းတွင် သုံးထားပါသည်'],
@@ -21,7 +22,7 @@ const MSG = {
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
 };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : ['Connection failed. Try again', 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'ချိတ်ဆက်၍ မရပါ။ ထပ်ကြိုးစားပါ']; };
-let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', fixing = null, voiding = false, fixes = [], dups = [];
+let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', fixing = null, voiding = false, fixes = [], fway = '', dups = [];
 
 let tt; const toast = s => { const t = $('toast'); t.innerHTML = say(s); t.popover = 'manual'; t.hidePopover?.(); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
 const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
@@ -88,16 +89,39 @@ async function drawDay() {
 }
 const drawStock = () => { drawItems(); drawDay(); };
 function drawHits() { const q = $('find').value; $('hits').innerHTML = q.trim() ? items.filter(match(q)).slice(0, 30).map(line).join('') || none : ''; }
-async function drawLog() {
-  try { logRows = await store.recent(); } catch (e) { return toast(why(e)); }
-  drawRows();
+// Dates for the two histories: a set of days or a set of months, each From and To. Choosing in one set clears the other.
+const span = { log: null, fix: null };
+const spanText = r => r ? r.set === 'm' ? r.from.slice(0, 7) === r.to.slice(0, 7) ? mY(r.from.slice(0, 7)) : `${mY(r.from.slice(0, 7))} – ${mY(r.to.slice(0, 7))}` : r.from === r.to ? mY(r.from) : `${mY(r.from)} – ${mY(r.to)}` : '';
+const monthEnd = m => { const [y, n] = m.split('-').map(Number); return `${m}-${new Date(Date.UTC(y, n, 0)).getUTCDate()}`; };
+function dates(id, draw) {
+  const box = $(id + '-when'), ft = [['From', 'จาก', 'မှ'], ['To', 'ถึง', 'အထိ']], set = (k, name, field) => `<fieldset data-set="${k}"><legend>${two(...name)}</legend>${ft.map((t, n) => `<label>${two(...t)}${field(n)}</label>`).join('')}</fieldset>`;
+  box.innerHTML = set('d', ['By day', 'ชุดวัน', 'ရက်အလိုက်'], n => `<input type="date" id="${id}-d${n}">`) + set('m', ['By month', 'ชุดเดือน', 'လအလိုက်'], n => `<select id="${id}-m${n}"></select>`) + `<button type="button" id="${id}-all" hidden>${two('Clear Dates', 'ล้างช่วงวันที่', 'ရက်စွဲ ဖျက်ရန်')}</button>`;
+  const f = (k, n) => $(id + '-' + k + n), clear = k => [0, 1].forEach(n => f(k, n).value = '');
+  const done = r => { span[id] = r; $(id + '-all').hidden = !r; box.querySelectorAll('fieldset').forEach(x => x.classList.toggle('on', x.dataset.set === r?.set)); draw(); };
+  box.onchange = e => {
+    const k = e.target.closest('fieldset').dataset.set, n = e.target === f(k, 1) ? 1 : 0, v = e.target.value, o = f(k, 1 - n); clear(k === 'd' ? 'm' : 'd');
+    if (!v) { if (!o.value) return done(null); e.target.value = o.value; } else if (!o.value || (n ? o.value > v : o.value < v)) o.value = v;      // one date alone means that day only
+    const a = f(k, 0).value, b = f(k, 1).value; done(k === 'd' ? { set: k, from: a, to: b } : { set: k, from: a + '-01', to: monthEnd(b) });
+  };
+  $(id + '-all').onclick = () => { clear('d'); clear('m'); done(null); };
+}
+let firstDay; async function fillSpan(id) {        // the months that can hold entries: from the first entry to this month
+  firstDay ??= await store.first(); const l = []; let [y, m] = today().slice(0, 7).split('-').map(Number);
+  for (let k = today().slice(0, 7); k >= firstDay.slice(0, 7) && l.length < 240;) { l.push(k); m--; if (!m) { m = 12; y--; } k = `${y}-${String(m).padStart(2, 0)}`; }
+  for (const n of [0, 1]) { const e = $(`${id}-m${n}`), was = e.value; e.innerHTML = '<option value="">–</option>' + l.map(k => `<option value="${k}">${mY(k)}</option>`).join(''); e.value = was; $(`${id}-d${n}`).max = today(); }
+}
+let logTurn = 0; async function drawLog() {
+  const turn = ++logTurn, r = span.log; let l; try { await fillSpan('log'); l = r ? (await store.between(r.from, r.to)).reverse() : await store.recent(); } catch (e) { return toast(why(e)); }
+  if (turn !== logTurn) return; logRows = l; drawRows();
 }
 const mark = m => m.reverses ? flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း') : m.corrects ? flat('Corrected entry', 'รายการที่แก้แล้ว', 'ပြင်ပြီး စာရင်း') : '';
 function drawRows() {
   all('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.way === way));
   const by = Object.fromEntries(items.map(i => [i.sku, i]));
   const undone = new Set(logRows.map(m => m.reverses).filter(Boolean)); $('log-why').innerHTML = noFix(logRows);
-  $('log').innerHTML = logRows.filter(m => !way || m.dir === way).map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([mark(m), m.doc_no, lotText(m), m.by_name || (m.source !== 'app' && 'Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'In' : 'Out'} ${fmt(m.qty)}<small>${m.dir === 'IN' ? 'รับ · အဝင်' : 'จ่าย · အထွက်'}</small></span></button>${canFix(m, undone) ? fixBtns(m, m.sku) : ''}</li>`).join('') || `<li><p>${two('No transactions yet', 'ยังไม่มีรายการ', 'စာရင်း မရှိသေးပါ')}</p></li>`;
+  const rows = logRows.filter(m => !way || m.dir === way), pcs = d => fmt(rows.reduce((a, m) => a + (m.dir === d ? Number(m.qty) : 0), 0)), n = fmt(rows.length), top = 500, r = span.log, more = rows.length > top;
+  $('log-sum').innerHTML = r ? `<b>${spanText(r)}</b> ` + two(`${n} entries · In ${pcs('IN')} · Out ${pcs('OUT')}${more ? `. Showing the latest ${top}; Excel has all` : ''}`, `${n} รายการ · รับ ${pcs('IN')} · จ่าย ${pcs('OUT')}${more ? ` แสดง ${top} รายการล่าสุด ครบทั้งหมดใน Excel` : ''}`, `စာရင်း ${n} ခု · အဝင် ${pcs('IN')} · အထွက် ${pcs('OUT')}${more ? `။ နောက်ဆုံး ${top} ခုသာ ပြထားသည်၊ Excel တွင် အားလုံးပါသည်` : ''}`) : two('Latest entries. Choose dates to see older ones', 'รายการล่าสุด เลือกวันที่เพื่อดูรายการเก่า', 'နောက်ဆုံး စာရင်းများ။ အဟောင်းများကြည့်ရန် ရက်စွဲ ရွေးပါ');
+  $('log').innerHTML = rows.slice(0, top).map(m => `<li><button data-sku="${esc(m.sku)}"><span><b>${esc(by[m.sku]?.description || m.sku)}</b><small>${when(m)} · ${esc([mark(m), m.doc_no, lotText(m), m.by_name || (m.source !== 'app' && 'Excel')].filter(Boolean).join(' · '))}</small></span><span class="n ${m.dir}">${m.dir === 'IN' ? 'In' : 'Out'} ${fmt(m.qty)}<small>${m.dir === 'IN' ? 'รับ · အဝင်' : 'จ่าย · အထွက်'}</small></span></button>${canFix(m, undone) ? fixBtns(m, m.sku) : ''}</li>`).join('') || `<li><p>${r ? two('No entries in these dates', 'ไม่มีรายการในช่วงนี้', 'ဤရက်များတွင် စာရင်း မရှိပါ') : two('No transactions yet', 'ยังไม่มีรายการ', 'စာရင်း မရှိသေးပါ')}</p></li>`;
 }
 const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.source === 'app' && m.created_at ? ' ' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; return `${d}/${mo}/${y}${t}`; };
 
@@ -126,7 +150,7 @@ const months = () => { const d = new Date(); return [0, 1, 2].map(n => { const x
 function fillMonths(id, more) { const l = months(); if (more && !l.includes(more)) l.push(more); $(id).innerHTML = l.map(m => `<option value="${m}">${mY(m)}</option>`).join(''); if (more) $(id).value = more; }
 function calc() {
   if (!cur || !dir) return; if (voiding) return; const again = twin(); $('lots').innerHTML = twice(); $('l-again').hidden = !again; if (!again) $('again').checked = false; const n = qty(), std = U.size > 0;
-  const bad = Number.isNaN(n) ? ['Enter a whole number', 'ใส่จำนวนเป็นตัวเลขเต็ม', 'ကိန်းပြည့် ထည့်ပါ'] : std && int('pal') > (U.name === 'Lot' ? 999 : 99) ? ['Enter pallets here, not pieces', 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น', 'ဤနေရာတွင် ပါလက်အရေအတွက် ထည့်ပါ၊ ခုအရေအတွက် မဟုတ်ပါ'] : std && int('loose') >= U.size && (dir === 'OUT' || cur.category === 'Food Can') ? [`Must be less than 1 pallet (${fmt(U.size)} pcs.)`, `ต้องน้อยกว่า 1 พาเลท (${fmt(U.size)} ชิ้น)`, `1 ပါလက် (${fmt(U.size)} ခု) ထက် နည်းရမည်`] : !(n > 0) ? ['Enter the quantity', 'ใส่จำนวน', 'အရေအတွက် ထည့်ပါ'] : single() && int('pal') && !$('lot').value.trim() ? ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'] : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? ['One Lot at a time', 'ใส่ทีละ 1 Lot', 'တစ်ကြိမ်လျှင် Lot တစ်ခုသာ ထည့်ပါ'] : val('made') > today() ? MSG.BAD_MADE : again && !$('again').checked ? MSG.DUP_LOT : left() < 0 && left() < cur.balance ? fixing ? MSG.NOT_ENOUGH : [`Not enough stock: only ${fmt(cur.balance)} pcs.`, `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น`, `လက်ကျန် မလုံလောက်ပါ၊ ${fmt(cur.balance)} ခုသာ ရှိသည်`] : fixing && !diff(fixing, filled()).length ? ['Nothing changed yet', 'ยังไม่ได้แก้อะไร', 'ဘာမှ မပြောင်းရသေးပါ'] : fixing && !$('why').value ? MSG.NO_REASON : '';
+  const bad = Number.isNaN(n) ? ['Enter a whole number', 'ใส่จำนวนเป็นตัวเลขเต็ม', 'ကိန်းပြည့် ထည့်ပါ'] : std && int('pal') > (U.name === 'Lot' ? 999 : 99) ? ['Enter pallets here, not pieces', 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น', 'ဤနေရာတွင် ပါလက်အရေအတွက် ထည့်ပါ၊ ခုအရေအတွက် မဟုတ်ပါ'] : std && int('loose') >= U.size && (dir === 'OUT' || cur.category === 'Food Can') ? [`Must be less than 1 pallet (${fmt(U.size)} pcs.)`, `ต้องน้อยกว่า 1 พาเลท (${fmt(U.size)} ชิ้น)`, `1 ပါလက် (${fmt(U.size)} ခု) ထက် နည်းရမည်`] : !(n > 0) ? ['Enter the quantity', 'ใส่จำนวน', 'အရေအတွက် ထည့်ပါ'] : single() && int('pal') && !$('lot').value.trim() ? ['Enter the Lot No.', 'ใส่เลข Lot', 'Lot အမှတ် ထည့်ပါ'] : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? ['One Lot at a time', 'ใส่ทีละ 1 Lot', 'တစ်ကြိမ်လျှင် Lot တစ်ခုသာ ထည့်ပါ'] : val('made') > today() ? MSG.BAD_MADE : again && !$('again').checked ? MSG.DUP_LOT : left() < 0 && left() < cur.balance ? fixing ? fixing.dir === 'IN' ? MSG.ISSUED : MSG.NOT_ENOUGH : [`Not enough stock: only ${fmt(cur.balance)} pcs.`, `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น`, `လက်ကျန် မလုံလောက်ပါ၊ ${fmt(cur.balance)} ခုသာ ရှိသည်`] : fixing && !diff(fixing, filled()).length ? ['Nothing changed yet', 'ยังไม่ได้แก้อะไร', 'ဘာမှ မပြောင်းရသေးပါ'] : fixing && !$('why').value ? MSG.NO_REASON : '';
   $('calc').innerHTML = bad ? say(bad) : `= ${fmt(n)} pcs.`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false, $('fix').hidden = !fixing;
 }
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
@@ -262,17 +286,24 @@ function startFix(m) {
   $('fix').hidden = false; fixWay(false); $('item').scrollTop = 0;
 }
 function fixWay(v) {
+  const gone = v && fixing.dir === 'IN' && Number(cur.balance) - Number(fixing.qty) < 0;      // the goods already left: say so before anything is tapped
   voiding = v; all('[data-fw]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.fw === 'void') === v)); $('dirs').hidden = v; $('edit').hidden = v; $('entry').hidden = v; $('sure').hidden = !v; $('err').textContent = '';
   if (v) { $('s-dir').innerHTML = two('Cancel This Entry', 'ยกเลิกรายการนี้', 'ဤစာရင်းကို ပယ်ဖျက်မည်'); $('s-qty').textContent = `${fmt(fixing.qty)} pcs.`; $('s-how').textContent = $('s-twice').textContent = $('s-diff').textContent = ''; $('s-lot').textContent = lotText(fixing); nameIt(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm Cancel', 'ยืนยันยกเลิก', 'ပယ်ဖျက်ရန် အတည်ပြုပါ'); } else calc();
+  $('yes').disabled = gone; if (gone) $('err').innerHTML = say(MSG.ISSUED);
 }
-function endFix() { fixing = null; voiding = false; $('fix').hidden = true; $('dirs').hidden = $('edit').hidden = false; $('s-diff').textContent = ''; $('move').reset(); fillMonths('month'); }
+function endFix() { fixing = null; voiding = false; $('yes').disabled = false; $('fix').hidden = true; $('dirs').hidden = $('edit').hidden = false; $('s-diff').textContent = ''; $('move').reset(); fillMonths('month'); }
 $('f-stop').onclick = () => { endFix(); $('err').textContent = ''; setDir(null); };
 const nameIt = () => $('s-item').innerHTML = `<b>${esc(cur.description)}</b><span>${esc(cur.type_size || '')}</span><span>${esc(cur.sku)}</span>`;
-async function drawFixes() {
-  try { fixes = await store.fixes(); } catch (e) { return toast(why(e)); } const by = Object.fromEntries(items.map(i => [i.sku, i]));
-  $('fixes').innerHTML = fixes.map(c => `<li><button data-sku="${esc(c.was.sku)}"><span><b>${esc(by[c.was.sku]?.description || c.was.sku)}</b><small>${esc([by[c.was.sku]?.type_size, c.was.sku].filter(Boolean).join(' · '))}</small>
+// Receive or Issue: an entry that was changed from one to the other is in both lists.
+const shownFixes = () => fixes.filter(c => (!fway || c.was.dir === fway || c.now?.dir === fway) && (!span.fix || c.by.move_date >= span.fix.from && c.by.move_date <= span.fix.to));      // by the day of the correction
+async function drawFixes() { try { await fillSpan('fix'); fixes = await store.fixes(); } catch (e) { return toast(why(e)); } listFixes(); }
+dates('log', drawLog); dates('fix', () => listFixes()); $('fways').onclick = e => { const b = e.target.closest('button'); if (b) { fway = b.dataset.fway; listFixes(); } };
+function listFixes() {
+  const by = Object.fromEntries(items.map(i => [i.sku, i])); all('#fways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fway === fway));
+  const n = fmt(shownFixes().length), r = span.fix; $('fix-sum').innerHTML = (r ? `<b>${spanText(r)}</b> ` : '') + two(`${n} corrections, by the day they were made`, `แก้ไข ${n} รายการ (นับตามวันที่แก้)`, `ပြင်ဆင်မှု ${n} ခု (ပြင်သည့်ရက်အလိုက်)`);
+  $('fixes').innerHTML = shownFixes().map(c => `<li><button data-sku="${esc(c.was.sku)}"><span><b>${esc(by[c.was.sku]?.description || c.was.sku)}</b><small>${esc([by[c.was.sku]?.type_size, c.was.sku].filter(Boolean).join(' · '))}</small>
 <span class="tag ${c.now ? '' : 'OUT'}">${c.now ? two('Corrected', 'แก้ไข', 'ပြင်ဆင်ပြီး') : two('Cancelled', 'ยกเลิก', 'ပယ်ဖျက်ပြီး')}</span>${c.now ? `<p class="was">${esc(brief(c.was))}</p>` + diffHtml(c.was, c.now) : `<p class="was"><s>${esc(brief(c.was))}</s></p>`}
-<p class="why">${two(...whyText(c.by.reason).map((t, n) => t && [`Reason: ${t}`, `เหตุผล: ${t}`, `အကြောင်းရင်း- ${t}`][n]))}</p><small>${flat('Entered by', 'คีย์โดย', 'ထည့်သူ')}: <b>${esc(c.was.by_name)}</b> ${when(c.was)}</small><small>${flat('Changed by', 'แก้โดย', 'ပြင်သူ')}: <b>${esc(c.by.by_name)}</b> ${when(c.by)}</small></span></button></li>`).join('') || `<li><p>${two('No corrections yet', 'ยังไม่มีการแก้ไข', 'ပြင်ဆင်မှု မရှိသေးပါ')}</p></li>`;
+<p class="why">${two(...whyText(c.by.reason).map((t, n) => t && [`Reason: ${t}`, `เหตุผล: ${t}`, `အကြောင်းရင်း- ${t}`][n]))}</p><small>${flat('Entered by', 'คีย์โดย', 'ထည့်သူ')}: <b>${esc(c.was.by_name)}</b> ${when(c.was)}</small><small>${flat('Changed by', 'แก้โดย', 'ပြင်သူ')}: <b>${esc(c.by.by_name)}</b> ${when(c.by)}</small></span></button></li>`).join('') || `<li><p>${r || fway ? two('No corrections in this choice', 'ไม่มีการแก้ไขในช่วงที่เลือก', 'ရွေးထားသည်တွင် ပြင်ဆင်မှု မရှိပါ') : two('No corrections yet', 'ยังไม่มีการแก้ไข', 'ပြင်ဆင်မှု မရှိသေးပါ')}</p></li>`;
 }
 // Lots received more than once: the entries of one product that share a Lot No. of the same production month.
 function findDups(rows, month) {
@@ -313,7 +344,7 @@ $('yes').onclick = async () => {
 };
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
-$('move').oninput = e => { $('toast').textContent = ''; if (e.target === $('lot') || e.target === $('month')) $('again').checked = false; if (e.target === $('why')) $('err').textContent = ''; calc(); }; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+$('move').oninput = e => { $('toast').textContent = ''; if (e.target === $('lot') || e.target === $('month')) $('again').checked = false; if (e.target === $('why') && !$('yes').disabled) $('err').textContent = ''; calc(); }; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
 // Workflow page: the steps as the app really works. [picture, heading, what to do], each in English, Thai, Myanmar.
 const PIC = {
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',
@@ -392,10 +423,10 @@ const EXPORT = {
     return book('Finished-Goods-Inventory', 'Finished Goods Inventory', f, ['product', 'sku', 'size', 'customer', 'group', 'pack', 'pallets', 'loose', 'balance'], shown.map(i => { const p = i.pack_size > 0 ? +i.pack_size : 0, n = p ? Math.floor(i.balance / p) : null; return { product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, group: i.category, pack: p || null, pallets: n, loose: p ? i.balance - n * p : null, balance: +i.balance }; }));
   },
   async log() {      // Receive or Issue alone leaves out the columns that belong to the other
-    const by = Object.fromEntries(items.map(i => [i.sku, i])), l = (await store.every()).filter(m => !way || m.dir === way), skip = { IN: ['out', 'car', 'made'], OUT: ['in', 'shift', 'lotm'] }[way] || [], name = { IN: 'Receive', OUT: 'Issue' }[way] || 'Transaction History';
-    return book(name.replace(' ', '-'), name, '', ['date', 'product', 'sku', 'customer', 'in', 'out', 'after', 'made', 'lot', 'lotm', 'doc', 'car', 'shift', 'note', 'by'].filter(k => !skip.includes(k)), l.map(m => moveRow(m, by[m.sku])));
+    const by = Object.fromEntries(items.map(i => [i.sku, i])), r = span.log, l = (await (r ? store.between(r.from, r.to) : store.every())).filter(m => !way || m.dir === way), skip = { IN: ['out', 'car', 'made'], OUT: ['in', 'shift', 'lotm'] }[way] || [], name = { IN: 'Receive', OUT: 'Issue' }[way] || 'Transaction History';
+    return book(name.replace(' ', '-'), name, spanText(r), ['date', 'product', 'sku', 'customer', 'in', 'out', 'after', 'made', 'lot', 'lotm', 'doc', 'car', 'shift', 'note', 'by'].filter(k => !skip.includes(k)), l.map(m => moveRow(m, by[m.sku])));
   },
-  async fix() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawFixes(); return book('Correction-History', 'Correction History', '', ['date', 'product', 'sku', 'was', 'became', 'reason', 'first', 'fixer'], fixes.map(c => ({ date: day(c.by.move_date), product: by[c.was.sku]?.description, sku: c.was.sku, was: brief(c.was), became: c.now ? brief(c.now) : 'Cancelled', reason: c.by.reason, first: c.was.by_name, fixer: c.by.by_name }))); },
+  async fix() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawFixes(); const name = { IN: 'Receive', OUT: 'Issue' }[fway]; return book('Correction-History' + (name ? '-' + name : ''), 'Correction History', [name, spanText(span.fix)].filter(Boolean).join(' · '), ['date', 'product', 'sku', 'was', 'became', 'reason', 'first', 'fixer'], shownFixes().map(c => ({ date: day(c.by.move_date), product: by[c.was.sku]?.description, sku: c.was.sku, was: brief(c.was), became: c.now ? brief(c.now) : 'Cancelled', reason: c.by.reason, first: c.was.by_name, fixer: c.by.by_name }))); },
   async dup() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawDups(); return book('Duplicate-Lots', 'Duplicate Lots', `Production month ${mY($('dmon').value)}`, ['product', 'sku', 'lotm', 'lot', 'date', 'note', 'by'], dups.flatMap(d => d.rows.map(m => ({ product: by[d.sku]?.description, sku: d.sku, lotm: mY(monthOf(m)), lot: runs(d.lots), date: day(m.move_date), note: brief(m), by: m.by_name || 'Excel' })))); },
   async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'made', 'lot', 'lotm', 'doc', 'car', 'shift', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
 };
