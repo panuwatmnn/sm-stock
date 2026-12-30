@@ -15,7 +15,7 @@ class TrialStore {
     const r = await fetch(CONFIG.TRIAL_DATA); if (!r.ok) throw Error('LOAD');
     const base = await r.json();
     let own = {}; try { own = JSON.parse(localStorage.getItem(this.key)) || {}; } catch {}
-    this.own = { moves: own.moves || [], codes: own.codes || {} };
+    this.own = { moves: own.moves || [], codes: own.codes || {}, counts: own.counts || [] };
     this.list = base.items; this.base = base.moves;
     const by = Object.fromEntries(this.list.map(i => [i.sku, i]));
     for (const m of this.own.moves) if (by[m.sku]) by[m.sku].balance += m.dir === 'IN' ? m.qty : -m.qty;
@@ -54,6 +54,16 @@ class TrialStore {
   async fixes() { return pairs(this.own.moves.filter(m => m.reverses || m.corrects), this.own.moves); }
   async between(from, to) { return (await this.every()).filter(m => m.move_date >= from && m.move_date <= to); }
   async receipts(from) { return [...this.base, ...this.own.moves].filter(m => m.move_date >= from); }
+  async counts(from, to) { return this.own.counts.filter(c => c.count_date >= from && c.count_date <= to).reverse(); }
+  async count({ id, sku, counted, note }) {
+    const c = { id, sku, system: this.list.find(i => i.sku === sku).balance, counted, note, count_date: today(), created_at: new Date().toISOString(), by_name: 'Trial', adjusted_by: '' }, was = this.own.counts;
+    this.own.counts = [...was, c]; try { this.save(); } catch { this.own.counts = was; throw Error('SAVE'); } return c;
+  }
+  async adjust(id) {
+    const l = this.own.counts, c = l.find(x => x.id === id), done = this.own.moves.find(m => m.count_id === id); if (done) return done; if (l.findLast(x => x.sku === c.sku) !== c) throw Error('OLD_COUNT');
+    const it = this.list.find(i => i.sku === c.sku), d = c.counted - c.system, bal = it.balance + d; if (!d) throw Error('NO_DIFF'); if (bal < 0) throw Error('NOT_ENOUGH');
+    c.adjusted_by = 'Trial'; c.adjusted_at = new Date().toISOString(); try { return this.add(it, bal, [this.row({ id: newId(), sku: c.sku, dir: d > 0 ? 'IN' : 'OUT', qty: Math.abs(d), balance_after: bal, note: c.note, count_id: id })]); } catch (e) { c.adjusted_by = ''; throw e; }
+  }
   async link(code, sku) { this.own.codes[code] = sku; this.save(); }
   reset() { localStorage.removeItem(this.key); }
 }
@@ -106,6 +116,9 @@ class CloudStore {
   correct({ id, of, reason, next }) { return this.ask(this.db.rpc('correct_move', { p_id: id, p_of: of, p_reason: reason, ...(next && { p_new: next.id, ...this.args(next) }) })); }
   recent() { return this.ask(this.db.from('moves').select('*').order('seq', { ascending: false }).limit(300)); }
   post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, ...this.args(m) })); }
+  async counts(from, to) { const l = []; for (;;) { let q = this.db.from('counts').select('*').gte('count_date', from).lte('count_date', to).order('seq', { ascending: false }).limit(1000); if (l.length) q = q.lt('seq', l.at(-1).seq); const r = await this.ask(q); l.push(...r); if (r.length < 1000) return l; } }
+  count(c) { return this.ask(this.db.rpc('save_count', { p_id: c.id, p_sku: c.sku, p_counted: c.counted, p_note: c.note })); }
+  adjust(id) { return this.ask(this.db.rpc('adjust_count', { p_id: id })); }
   link(code, sku) { return this.ask(this.db.rpc('link_barcode', { p_code: code, p_sku: sku })); }
   users() { return this.ask(this.db.from('profiles').select('*').order('created_at')); }
   setUser(u) { return this.ask(this.db.rpc('set_user', { p_id: u.id, p_name: u.name, p_role: u.role, p_active: u.active })); }

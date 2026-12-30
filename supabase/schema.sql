@@ -12,6 +12,13 @@ create table public.items (
   uom text not null default 'PCS',
   opening numeric not null default 0, balance numeric not null default 0
 );
+create table public.counts (                         -- stock counts: what the system said and what was really there
+  id uuid primary key, seq bigint generated always as identity, sku text not null references public.items,
+  system numeric not null, counted numeric not null check (counted >= 0), count_date date not null, note text not null default '',
+  created_by uuid references auth.users, by_name text not null default '', created_at timestamptz not null default now(),
+  adjusted_by text not null default '', adjusted_at timestamptz
+);
+create index counts_sku_seq on public.counts (sku, seq desc);
 create table public.moves (
   id uuid primary key, seq bigint generated always as identity,
   sku text not null references public.items, dir text not null check (dir in ('IN','OUT')),
@@ -23,6 +30,7 @@ create table public.moves (
   reason text not null default '',                -- why an entry was corrected
   corrects uuid unique references public.moves,   -- the wrong entry this one takes the place of
   reverses uuid unique references public.moves,   -- unique: an entry can be reversed only once
+  count_id uuid unique references public.counts, -- an adjustment after a stock count: once for each count
   source text not null default 'app' check (source in ('app','excel')),
   created_by uuid references auth.users, by_name text not null default '', created_at timestamptz not null default now(),
   check (qty > 0 or source = 'excel')
@@ -95,7 +103,7 @@ begin
   select * into me from public.profiles where id = auth.uid() and active;
   if not found then raise exception 'NOT_ALLOWED'; end if;
   select * into org from public.moves where id = p_of;
-  if not found or org.source <> 'app' or org.reverses is not null then raise exception 'BAD_REVERSE'; end if;
+  if not found or org.source <> 'app' or org.reverses is not null or org.count_id is not null then raise exception 'BAD_REVERSE'; end if;
   select * into it from public.items where sku = org.sku for update;
   if exists (select 1 from public.moves where id = p_id and reverses = p_of) then      -- a retry after a lost reply
     select * into mv from public.moves where id = coalesce(p_new, p_id); return mv;
@@ -123,6 +131,41 @@ begin
   return mv;
 end $$;
 
+-- Stock count. The count and the balance at that moment are kept; stock changes only when someone adjusts it, by the difference found.
+create function public.save_count(p_id uuid, p_sku text, p_counted numeric, p_note text default '') returns public.counts language plpgsql security definer set search_path = '' as $$
+declare it public.items; c public.counts;
+begin
+  if not public.is_active() then raise exception 'NOT_ALLOWED'; end if;
+  if p_counted is null or p_counted < 0 or p_counted <> trunc(p_counted) or p_counted > 100000000 then raise exception 'BAD_QTY'; end if;
+  select * into it from public.items where sku = p_sku for update;
+  if not found then raise exception 'NO_ITEM'; end if;
+  select * into c from public.counts where id = p_id; if found then return c; end if;      -- a retry after a lost reply
+  insert into public.counts (id, sku, system, counted, count_date, note, created_by, by_name)
+  values (p_id, p_sku, it.balance, p_counted, (now() at time zone 'Asia/Yangon')::date, left(trim(coalesce(p_note,'')), 200), auth.uid(), (select name from public.profiles where id = auth.uid()))
+  returning * into c;
+  return c;
+end $$;
+create function public.adjust_count(p_id uuid) returns public.moves language plpgsql security definer set search_path = '' as $$
+declare it public.items; c public.counts; mv public.moves; who text; diff numeric; bal numeric;
+begin
+  if not public.is_active() then raise exception 'NOT_ALLOWED'; end if;
+  select * into it from public.items where sku = (select sku from public.counts where id = p_id) for update;
+  if not found then raise exception 'NO_COUNT'; end if;
+  select * into c from public.counts where id = p_id;
+  select * into mv from public.moves where count_id = p_id; if found then return mv; end if;   -- only once
+  if exists (select 1 from public.counts where sku = c.sku and seq > c.seq) then raise exception 'OLD_COUNT'; end if;
+  diff := c.counted - c.system; bal := it.balance + diff;
+  if diff = 0 then raise exception 'NO_DIFF'; end if;
+  if bal < 0 then raise exception 'NOT_ENOUGH'; end if;
+  select name into who from public.profiles where id = auth.uid();
+  update public.items set balance = bal where sku = c.sku;
+  update public.counts set adjusted_by = who, adjusted_at = now() where id = p_id;
+  insert into public.moves (id, sku, dir, qty, balance_after, move_date, note, count_id, created_by, by_name)
+  values (gen_random_uuid(), c.sku, case when diff > 0 then 'IN' else 'OUT' end, abs(diff), bal, (now() at time zone 'Asia/Yangon')::date, c.note, p_id, auth.uid(), who)
+  returning * into mv;
+  return mv;
+end $$;
+
 create function public.link_barcode(p_code text, p_sku text) returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_active() then raise exception 'NOT_ALLOWED'; end if;
@@ -146,14 +189,17 @@ end $$;
 alter table public.profiles enable row level security;
 alter table public.items enable row level security;
 alter table public.moves enable row level security;
+alter table public.counts enable row level security;
 alter table public.barcodes enable row level security;
 create policy read_own on public.profiles for select to authenticated using (id = auth.uid() or public.is_admin());
 create policy read_items on public.items for select to authenticated using (public.is_active());
 create policy read_moves on public.moves for select to authenticated using (public.is_active());
+create policy read_counts on public.counts for select to authenticated using (public.is_active());
 create policy read_codes on public.barcodes for select to authenticated using (public.is_active());
-revoke all on public.profiles, public.items, public.moves, public.barcodes from anon, authenticated;
-grant select on public.profiles, public.items, public.moves, public.barcodes to authenticated;
+revoke all on public.profiles, public.items, public.moves, public.counts, public.barcodes from anon, authenticated;
+grant select on public.profiles, public.items, public.moves, public.counts, public.barcodes to authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.is_active(), public.approvers(), public.is_admin(), public.link_barcode(text,text),
+  public.save_count(uuid,text,numeric,text), public.adjust_count(uuid),
   public.post_move(uuid,text,text,numeric,text,text,text,text,text,text,text,boolean,date),
   public.correct_move(uuid,uuid,text,uuid,text,numeric,text,text,text,text,text,text,text,boolean,date), public.set_user(uuid,text,text,boolean) to authenticated;

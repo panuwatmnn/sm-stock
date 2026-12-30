@@ -18,11 +18,13 @@ const MSG = {
   WRONG_PASS: ['The current password is not correct', 'รหัสผ่านเดิมไม่ถูกต้อง', 'လက်ရှိ စကားဝှက် မမှန်ပါ'], SAME_PASS: ['Use a password different from the current one', 'รหัสผ่านใหม่ต้องไม่ซ้ำกับของเดิม', 'လက်ရှိ စကားဝှက်နှင့် မတူသည်ကို သုံးပါ'],
   WEAK_PASS: ['Too easy to guess. Use 8 characters or more, with letters and numbers', 'เดาง่ายเกินไป ใช้ 8 ตัวขึ้นไป มีทั้งตัวอักษรและตัวเลข', 'ခန့်မှန်းရ လွယ်လွန်းသည်။ စာလုံးနှင့် ဂဏန်းပါသော ၈ လုံးနှင့်အထက် သုံးပါ'], NOT_SAME: ['The two new passwords are not the same', 'รหัสผ่านใหม่สองช่องไม่ตรงกัน', 'စကားဝှက်အသစ် နှစ်ခု မတူပါ'],
   DUP_LOT: ['This Lot was already received', 'Lot นี้รับเข้าไปแล้ว', 'ဤ Lot ကို လက်ခံပြီးပါပြီ'], NO_REASON: ['Choose the reason', 'เลือกเหตุผลที่แก้', 'အကြောင်းရင်းကို ရွေးပါ'],
+  OLD_COUNT: ['This product was counted again later. Use the latest count', 'สินค้านี้มีการนับใหม่แล้ว ให้ใช้ครั้งล่าสุด', 'ဤပစ္စည်းကို ထပ်မံ ရေတွက်ပြီးပါပြီ။ နောက်ဆုံး ရေတွက်မှုကို သုံးပါ'], NO_DIFF: ['The count is the same as the system', 'ยอดตรงกันอยู่แล้ว', 'လက်ကျန် တူညီပြီးသား'],
+  'Could not find the table': ['The database needs its update first. Tell the Store Admin', 'ต้องอัปเดตฐานข้อมูลใน Supabase ก่อน แจ้ง Store Admin', 'ဒေတာဘေ့စ်ကို အရင် အပ်ဒိတ်လုပ်ရမည်။ Store Admin ကို ပြောပါ'],
   NOT_YOURS: ['The database needs its update first. Tell the Store Admin', 'ต้องอัปเดตฐานข้อมูลใน Supabase ก่อน แจ้ง Store Admin', 'ဒေတာဘေ့စ်ကို အရင် အပ်ဒိတ်လုပ်ရမည်။ Store Admin ကို ပြောပါ'],
   SELF: ['You cannot remove your own access', 'ลดสิทธิ์ของตัวเองไม่ได้', 'မိမိ၏ ခွင့်ပြုချက်ကို မလျှော့နိုင်ပါ'],
 };
 const why = e => { const k = Object.keys(MSG).find(k => String(e.message).includes(k)); return k ? MSG[k] : ['Connection failed. Try again', 'เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง', 'ချိတ်ဆက်၍ မရပါ။ ထပ်ကြိုးစားပါ']; };
-let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', fixing = null, voiding = false, fixes = [], fway = '', dups = [], olds = [], startDay, mcat = '', sumRows = [];
+let me, items = [], codes = {}, dir = null, cur, pending, scan, downloads, logRows = [], cardRows = [], unknown, shown = [], way = '', cat = '', view = 'scan', fixing = null, voiding = false, fixes = [], fway = '', dups = [], olds = [], startDay, mcat = '', sumRows = [], counts = [], cway = '', cskus = null, toCount = false;
 
 let tt; const toast = s => { const t = $('toast'); t.innerHTML = say(s); t.popover = 'manual'; t.hidePopover?.(); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3500); };
 const match = q => { const w = q.trim().toLowerCase().split(/\s+/); return i => w.every(x => `${i.sku} ${i.old_code} ${i.description} ${i.customer} ${i.type_size}`.toLowerCase().includes(x)); };
@@ -40,7 +42,7 @@ function setDir(d) {                                // null = not chosen yet: th
   calc();
 }
 // Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
-const PAGES = { scan: ['scan', 'Scan In / Out'], sum: ['summary', 'Summary'], old: ['oldstock', 'Old Stock'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'], pass: ['password', 'Change Password'] };
+const PAGES = { scan: ['scan', 'Scan In / Out'], count: ['stockcount', 'Stock Count'], sum: ['summary', 'Summary'], old: ['oldstock', 'Old Stock'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'], pass: ['password', 'Change Password'] };
 const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
 function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
   try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
@@ -58,9 +60,9 @@ const menu = o => { document.body.classList.toggle('menu', o); $('menu').setAttr
 $('menu').onclick = () => menu(!document.body.classList.contains('menu')); $('shade').onclick = () => menu(false); addEventListener('keydown', e => e.key === 'Escape' && document.body.classList.contains('menu') && (menu(false), $('menu').focus()));
 function show(v, quiet) {
   if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · Finished Goods Stock`;
-  view = v; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
+  view = v; toCount = false; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  ({ sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
+  ({ count: drawCount, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
 }
 const pallets = i => { const n = i.pack_size > 0 ? Math.floor(i.balance / i.pack_size) : 0, r = i.balance - n * i.pack_size; return n ? `${fmt(n)} pallet${n > 1 ? 's' : ''}${r ? ` + ${fmt(r)}` : ''}` : ''; };
 const sizeKey = i => String(i.type_size || '').toLowerCase().replace(/[\s.]/g, '').replace(/litres?$/, 'lit');      // "1 Lb. Round" and "1LB. Round" are one size
@@ -84,18 +86,37 @@ function drawItems() {                              // the dashboard: totals, to
 async function drawDay() {
   let r; try { r = await store.recent(); } catch (e) { return toast(why(e)); }
   const undone = new Set(r.map(m => m.reverses).filter(Boolean)), first = m => { const o = m.corrects && r.find(x => x.id === m.corrects); return o ? first(o) : m; },      // a corrected entry counts on the day it first came in
-    sum = d => r.filter(m => m.move_date === today() && m.dir === d && !m.reverses && !undone.has(m.id) && !first(m).corrects && first(m).move_date === today()).reduce((a, m) => a + Number(m.qty), 0);
+    sum = d => r.filter(m => m.move_date === today() && m.dir === d && !m.count_id && !m.reverses && !undone.has(m.id) && !first(m).corrects && first(m).move_date === today()).reduce((a, m) => a + Number(m.qty), 0);
   $('d-in').textContent = fmt(sum('IN')); $('d-out').textContent = fmt(sum('OUT'));
 }
 const drawStock = () => { drawItems(); drawDay(); };
 function drawHits() { const q = $('find').value; $('hits').innerHTML = q.trim() ? items.filter(match(q)).slice(0, 30).map(line).join('') || none : ''; }
+// A date field in English on every phone (DD/MM/YYYY). The real field stays underneath and keeps the value.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function dress(el) {
+  const base = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'), box = document.createElement('span'), b = document.createElement('button'); box.className = 'date'; b.type = 'button'; el.tabIndex = -1; el.setAttribute('aria-hidden', 'true');
+  el.replaceWith(box); box.append(b, el); const paint = () => { const v = base.get.call(el); b.className = v ? '' : 'none'; b.innerHTML = `<span>${v ? v.split('-').reverse().join('/') : 'DD/MM/YYYY'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>`; };
+  Object.defineProperty(el, 'value', { get: () => base.get.call(el), set: v => { base.set.call(el, v); paint(); } }); el.addEventListener('input', paint); el.addEventListener('change', paint); el.form?.addEventListener('reset', () => setTimeout(paint)); b.onclick = () => openCal(el); paint();
+}
+let calFor, calAt; const iso = (y, m, d) => `${y}-${String(m).padStart(2, 0)}-${String(d).padStart(2, 0)}`;
+function openCal(el) { calFor = el; const [y, m] = (el.value || today()).split('-').map(Number); calAt = [y, m]; const now = +today().slice(0, 4), a = Math.min(2020, y), z = Math.max(now + 1, y); $('cal-y').innerHTML = Array.from({ length: z - a + 1 }, (_, n) => `<option>${z - n}</option>`).join(''); drawCal(); $('cal').showModal(); $('cal-days').querySelector('[aria-pressed=true],.now')?.focus(); }
+function drawCal() {
+  const [y, m] = calAt, first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), min = calFor.min || '0', max = calFor.max || '9'; $('cal-m').value = m; $('cal-y').value = y;
+  $('cal-days').innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<span>${d}</span>`).join('') + '<i></i>'.repeat(first) + Array.from({ length: n }, (_, k) => { const v = iso(y, m, k + 1); return `<button type="button" data-day="${v}" aria-label="${k + 1} ${MONTHS[m - 1]} ${y}" aria-pressed="${v === calFor.value}" class="${v === today() ? 'now' : ''}" ${v < min || v > max ? 'disabled' : ''}>${k + 1}</button>`; }).join('');
+  $('cal-back').disabled = $('cal-y').options.length && y === +$('cal-y').options[$('cal-y').options.length - 1].value && m === 1; $('cal-next').disabled = y === +$('cal-y').options[0].value && m === 12;
+}
+const setCal = v => { calFor.value = v; $('cal').close(); calFor.dispatchEvent(new Event('input', { bubbles: true })); calFor.dispatchEvent(new Event('change', { bubbles: true })); };
+const turn = n => { const [y, m] = calAt, k = y * 12 + m - 1 + n; calAt = [Math.floor(k / 12), k % 12 + 1]; drawCal(); };
+$('cal-m').innerHTML = MONTHS.map((m, n) => `<option value="${n + 1}">${m}</option>`).join(''); $('cal-m').onchange = $('cal-y').onchange = () => { calAt = [+$('cal-y').value, +$('cal-m').value]; drawCal(); };
+$('cal-back').onclick = () => turn(-1); $('cal-next').onclick = () => turn(1); $('cal-close').onclick = () => $('cal').close(); $('cal-clear').onclick = () => setCal(''); $('cal-today').onclick = () => setCal(today());
+$('cal-days').onclick = e => { const b = e.target.closest('[data-day]'); if (b) setCal(b.dataset.day); }; dress($('made'));
 // Dates for the two histories, From and To.
-const span = { log: null, fix: null, sum: null };
+const span = { log: null, fix: null, sum: null, count: null };
 const spanText = r => !r ? '' : r.from === r.to ? mY(r.from) : `${mY(r.from)} – ${mY(r.to)}`;
 function dates(id, draw) {
   const box = $(id + '-when'), field = (n, ...t) => `<label>${two(...t)}<input type="date" id="${id}-d${n}"></label>`;
   box.innerHTML = `<fieldset><legend>${two('Dates', 'ช่วงวันที่', 'ရက်စွဲ')}</legend>${field(0, 'From', 'จาก', 'မှ')}${field(1, 'To', 'ถึง', 'အထိ')}<button type="button" id="${id}-all" hidden>${two('Clear Dates', 'ล้างช่วงวันที่', 'ရက်စွဲ ဖျက်ရန်')}</button></fieldset>`;
-  const f = n => $(id + '-d' + n), done = r => { span[id] = r; $(id + '-all').hidden = !r; box.firstChild.classList.toggle('on', !!r); draw(); };
+  [0, 1].forEach(n => dress($(id + '-d' + n))); const f = n => $(id + '-d' + n), done = r => { span[id] = r; $(id + '-all').hidden = !r; box.firstChild.classList.toggle('on', !!r); draw(); };
   box.onchange = e => {
     const n = e.target === f(1) ? 1 : 0, v = e.target.value, o = f(1 - n);
     if (!v) { if (!o.value) return done(null); e.target.value = o.value; } else if (!o.value || (n ? o.value > v : o.value < v)) o.value = v;      // one date alone means that day only
@@ -107,7 +128,7 @@ let logTurn = 0; async function drawLog() {
   const turn = ++logTurn, r = span.log; let l; try { l = r ? (await store.between(r.from, r.to)).reverse() : await store.recent(); } catch (e) { return toast(why(e)); }
   if (turn !== logTurn) return; logRows = l; drawRows();
 }
-const mark = m => m.reverses ? flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း') : m.corrects ? flat('Corrected entry', 'รายการที่แก้แล้ว', 'ပြင်ပြီး စာရင်း') : '';
+const mark = m => m.count_id ? flat('Adjusted after a stock count', 'ปรับยอดจากการตรวจนับ', 'ရေတွက်ပြီးနောက် ညှိထားသည်') : m.reverses ? flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း') : m.corrects ? flat('Corrected entry', 'รายการที่แก้แล้ว', 'ပြင်ပြီး စာရင်း') : '';
 function drawRows() {
   all('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.way === way));
   const by = Object.fromEntries(items.map(i => [i.sku, i]));
@@ -166,7 +187,7 @@ const fresh = async () => { items = (await store.items()).map(i => ({ ...i, bala
 function found(text) {
   const t = text.trim(), sku = items.find(i => i.sku === t.toUpperCase())?.sku || (Object.hasOwn(codes, t) ? codes[t] : null);
   stop(); navigator.vibrate?.(80);
-  if (sku) return openItem(sku);
+  if (sku) return toCount || view === 'count' ? pickCount(sku) : openItem(sku);
   unknown = t; $('k-code').textContent = t; $('kq').value = ''; $('k-hits').innerHTML = ''; $('link').showModal();
 }
 const codeReader = new ZXing.MultiFormatReader(), canvas = document.createElement('canvas');
@@ -245,7 +266,7 @@ async function drawUsers() {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.dir) setDir(b.dataset.dir); else if (b.dataset.v) show(b.dataset.v);
-  else if (b.dataset.sku) b.closest('#k-hits') ? linkTo(b.dataset.sku) : openItem(b.dataset.sku);
+  else if (b.dataset.sku) b.closest('#k-hits') ? linkTo(b.dataset.sku) : b.closest('#c-hits') || b.dataset.count ? pickCount(b.dataset.sku) : openItem(b.dataset.sku);
   else if (b.dataset.fix || b.dataset.void) fixOne(b.dataset.fix || b.dataset.void, b.dataset.of, !!b.dataset.void); else if (b.dataset.fw) fixWay(b.dataset.fw === 'void'); else if ('cat' in b.dataset) { cat = b.dataset.cat; drawItems(); }
 });
 async function linkTo(sku) { try { await store.link(unknown, sku); codes[unknown] = sku; $('link').close(); toast(['Code linked', 'ผูกโค้ดแล้ว', 'ကုဒ် ချိတ်ဆက်ပြီးပါပြီ']); openItem(sku); } catch (e) { toast(why(e)); } }
@@ -258,7 +279,7 @@ const diff = (a, b) => FIELD.filter(([k]) => String(a[k] ?? '') !== String(b[k] 
 const show1 = (k, v) => !v ? '–' : k === 'qty' ? fmt(v) : k === 'dir' ? WAY[v][0] : k === 'lot_month' || k === 'made_on' ? mY(v) : v;
 const diffHtml = (a, b) => diff(a, b).map(([k, ...t]) => `<p class="diff"><span>${two(...t)}</span><span><s>${esc(show1(k, a[k]))}</s> → <b>${esc(show1(k, b[k]))}</b></span></p>`).join('');
 const brief = m => [WAY[m.dir][0], `${fmt(m.qty)} pcs.`, lotText(m), m.doc_no].filter(Boolean).join(' · ');
-const canFix = (m, undone) => m.source === 'app' && !m.reverses && !undone.has(m.id);      // everyone may; the name of who did it is always kept
+const canFix = (m, undone) => m.source === 'app' && !m.reverses && !m.count_id && !undone.has(m.id);      // everyone may; the name of who did it is always kept
 const val = i => $(i).closest('label').hidden ? '' : $(i).value.trim();
 const filled = () => ({ dir, qty: qty(), doc_no: val('doc'), lot: val('lot'), lot_month: val('lot') ? val('month') : '', car_no: val('car'), made_on: val('made'), approved_by: dir === 'OUT' && fixing?.approved_by || '', shift: val('shift'), note: $('note').value.trim() });
 const fixBtns = (m, of) => `<span class="fixes"><button type="button" data-fix="${esc(m.id)}" data-of="${esc(of)}">${two('Correct', 'แก้ไข', 'ပြင်ရန်')}</button><button type="button" data-void="${esc(m.id)}" data-of="${esc(of)}">${two('Cancel', 'ยกเลิก', 'ပယ်ဖျက်ရန်')}</button></span>`;
@@ -290,7 +311,7 @@ const nameIt = () => $('s-item').innerHTML = `<b>${esc(cur.description)}</b><spa
 // Receive or Issue: an entry that was changed from one to the other is in both lists.
 const shownFixes = () => fixes.filter(c => (!fway || c.was.dir === fway || c.now?.dir === fway) && (!span.fix || c.by.move_date >= span.fix.from && c.by.move_date <= span.fix.to));      // by the day of the correction
 async function drawFixes() { try { fixes = await store.fixes(); } catch (e) { return toast(why(e)); } listFixes(); }
-dates('log', drawLog); dates('sum', drawSum); dates('fix', () => listFixes()); $('fways').onclick = e => { const b = e.target.closest('button'); if (b) { fway = b.dataset.fway; listFixes(); } };
+dates('log', drawLog); dates('sum', drawSum); dates('count', drawCount); dates('fix', () => listFixes()); $('fways').onclick = e => { const b = e.target.closest('button'); if (b) { fway = b.dataset.fway; listFixes(); } };
 function listFixes() {
   const by = Object.fromEntries(items.map(i => [i.sku, i])); all('#fways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fway === fway));
   const n = fmt(shownFixes().length), r = span.fix; $('fix-sum').innerHTML = (r ? `<b>${spanText(r)}</b> ` : '') + two(`${n} corrections, by the day they were made`, `แก้ไข ${n} รายการ (นับตามวันที่แก้)`, `ပြင်ဆင်မှု ${n} ခု (ပြင်သည့်ရက်အလိုက်)`);
@@ -342,17 +363,54 @@ function warnOld() {                                // in the product itself, so
 let sumTurn = 0; const sumSpan = () => span.sum || { from: today().slice(0, 8) + '01', to: today() };
 async function drawSum() {
   const turn = ++sumTurn; let rows; try { rows = await store.all(); } catch (e) { return toast(why(e)); } if (turn !== sumTurn) return;
-  const r = sumSpan(), by = new Map(items.map(i => [i.sku, i])), names = [...new Set(items.map(i => i.category).filter(Boolean))], l = real(rows).filter(m => m.day >= r.from && m.day <= r.to && (!mcat || by.get(m.sku)?.category === mcat)), long = day(r.to) - day(r.from) > 62 * 864e5;
+  const r = sumSpan(), by = new Map(items.map(i => [i.sku, i])), names = [...new Set(items.map(i => i.category).filter(Boolean))], l = real(rows).filter(m => !m.count_id && m.day >= r.from && m.day <= r.to && (!mcat || by.get(m.sku)?.category === mcat)), long = day(r.to) - day(r.from) > 62 * 864e5;
   $('sum-cats').innerHTML = ['', ...names].map(c => `<button data-mcat="${esc(c)}" aria-pressed="${c === mcat}">${c ? esc(c) : two('All', 'ทั้งหมด', 'အားလုံး')}</button>`).join('');
   const add = (m, k, x) => { const o = m.get(k) || { IN: 0, OUT: 0, n: 0 }; o[x.dir] += x.qty; o.n++; m.set(k, o); }, days = new Map(), prod = new Map(); for (const m of l) { add(days, long ? m.day.slice(0, 7) : m.day, m); add(prod, m.sku, m); }
   const total = d => l.reduce((a, m) => a + (m.dir === d ? m.qty : 0), 0), bar = (d, n, top) => `${fmt(n)}<i class="b ${d}" aria-hidden="true" style="width:${Math.max(0, n) / top * 100}%"></i>`, most = m => Math.max(1, ...[...m.values()].flatMap(o => [o.IN, o.OUT]));
   sumRows = [...days].sort((a, b) => a[0] < b[0] ? 1 : -1); const top = most(days), best = [...prod].sort((a, b) => b[1].IN + b[1].OUT - a[1].IN - a[1].OUT).slice(0, 10), top2 = most(new Map(best));
-  $('sum-sum').innerHTML = `<b>${spanText(r)}</b> ` + (span.sum ? '' : two('This month', 'เดือนนี้', 'ဤလ')) + two('Pieces. Cancelled entries are not counted', 'หน่วยเป็นชิ้น ไม่นับรายการที่ยกเลิก', 'ခုဖြင့်။ ပယ်ဖျက်ထားသော စာရင်းများ မပါပါ');
+  $('sum-sum').innerHTML = `<b>${spanText(r)}</b> ` + (span.sum ? '' : two('This month', 'เดือนนี้', 'ဤလ')) + two('Pieces. Without cancelled entries and stock count adjustments', 'หน่วยเป็นชิ้น ไม่รวมรายการที่ยกเลิกและการปรับยอดจากการตรวจนับ', 'ခုဖြင့်။ ပယ်ဖျက်ထားသော စာရင်းများနှင့် ရေတွက်ပြီး ညှိမှုများ မပါပါ');
   $('m-in').textContent = fmt(total('IN')); $('m-out').textContent = fmt(total('OUT')); $('m-bal').textContent = fmt(items.filter(i => !mcat || i.category === mcat).reduce((a, i) => a + i.balance, 0));
   $('m-by').innerHTML = long ? two('Each Month', 'แต่ละเดือน', 'လအလိုက်') : two('Each Day', 'แต่ละวัน', 'ရက်အလိုက်');
   $('m-days').innerHTML = sumRows.map(([k, o]) => `<tr><td>${mY(k)}</td><td>${bar('IN', o.IN, top)}</td><td>${bar('OUT', o.OUT, top)}</td></tr>`).join('') || `<tr><td colspan="3">${two('No entries in these dates', 'ไม่มีรายการในช่วงนี้', 'ဤရက်များတွင် စာရင်း မရှိပါ')}</td></tr>`;
   $('m-top').innerHTML = best.map(([k, o], n) => `<li><button data-sku="${esc(k)}"><span><b>${n + 1}. ${esc(by.get(k)?.description || k)}</b><small>${esc([by.get(k)?.type_size, k].filter(Boolean).join(' · '))}</small></span><span class="two"><span>${flat('In', 'รับ', 'အဝင်')} ${bar('IN', o.IN, top2)}</span><span>${flat('Out', 'จ่าย', 'အထွက်')} ${bar('OUT', o.OUT, top2)}</span></span></button></li>`).join('') || none;
 }
+// Stock count. The balance in the system shows only after the count is saved, so nobody just copies it.
+const countSpan = () => span.count || { from: today().slice(0, 8) + '01', to: today() };
+const cint = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
+let ctwin; function pickCount(sku) {
+  if (view !== 'count') show('count'); toCount = false; const i = items.find(x => x.sku === sku); cskus = i; ctwin = null; $('c-form').reset(); $('c-err').textContent = ''; $('c-find').value = ''; $('c-hits').innerHTML = ''; $('c-form').hidden = !i; if (!i) return;
+  $('c-item').innerHTML = `<b>${esc(i.description)}</b><span>${esc([i.type_size, i.sku, i.customer].filter(Boolean).join(' · '))}</span>`; $('l-cpal').hidden = !(i.pack_size > 0);
+  $('c-tpal').innerHTML = two(`Full pallets (${fmt(i.pack_size)} pcs.)`, `พาเลทเต็ม (${fmt(i.pack_size)} ชิ้น)`, `ပါလက်အပြည့် (${fmt(i.pack_size)} ခု)`); $('c-tloose').innerHTML = i.pack_size > 0 ? two('Loose (pcs.)', 'เศษ นับเป็นชิ้น', 'အပို (ခု)') : two('Quantity (pcs.)', 'นับได้กี่ชิ้น?', 'အရေအတွက် (ခု)');
+  ccalc(); $('c-form').scrollIntoView({ block: 'center' }); $(i.pack_size > 0 ? 'c-pal' : 'c-loose').focus({ preventScroll: true });
+}
+const cqty = () => { const p = cskus?.pack_size > 0 ? cint('c-pal') : null, l = cint('c-loose'); return p === null && l === null ? null : (p || 0) * (cskus?.pack_size || 0) + (l || 0) + (Number.isNaN(p) || Number.isNaN(l) ? NaN : 0); };
+function ccalc() { const n = cqty(); $('c-calc').innerHTML = Number.isNaN(n) ? two('Enter a whole number', 'ใส่จำนวนเป็นตัวเลขเต็ม', 'ကိန်းပြည့် ထည့်ပါ') : n === null ? two('Enter 0 if there is none', 'ถ้าไม่มีของ ใส่ 0', 'မရှိလျှင် 0 ထည့်ပါ') : `= ${fmt(n)} pcs.`; $('c-save').disabled = n === null || Number.isNaN(n); }
+$('c-form').oninput = ccalc; $('c-stop').onclick = () => { cskus = null; $('c-form').hidden = true; };
+$('c-find').oninput = () => { const q = $('c-find').value; $('c-hits').innerHTML = q.trim() ? items.filter(match(q)).slice(0, 20).map(i => `<li><button type="button" data-sku="${esc(i.sku)}"><span><b>${esc(i.description)}</b><small>${esc(i.sku)} · ${esc(i.type_size)} · ${esc(i.customer)}</small></span></button></li>`).join('') || none : ''; };
+$('c-scan').onclick = () => { show('scan'); toCount = true; start(); };
+$('c-form').onsubmit = async e => {
+  e.preventDefault(); const i = cskus, n = cqty(), note = $('c-note').value.trim(); if (!i || n === null || Number.isNaN(n)) return; const same = JSON.stringify([i.sku, n, note]); if (ctwin?.same !== same) ctwin = { same, id: newId() };      // same id on a retry
+  $('c-save').disabled = true; $('c-err').textContent = '';
+  try { const c = await store.count({ id: ctwin.id, sku: i.sku, counted: n, note }), d = c.counted - c.system; i.balance = Number(c.system); $('c-form').hidden = true; cskus = null; if (cway === 'left' || cway && !d) cway = ''; toast(d ? [`Different: ${gapText(d)} pcs.`, `ไม่ตรง ต่าง ${gapText(d)} ชิ้น`, `ကွာခြား ${gapText(d)} ခု`] : ['The count matches', 'ยอดตรงกัน', 'လက်ကျန် ကိုက်ညီသည်']); drawCount(); }
+  catch (x) { $('c-err').innerHTML = say(why(x)); $('c-save').disabled = false; }
+};
+const gapText = d => (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)), shownCounts = () => counts.filter(c => cway !== 'diff' || Number(c.counted) !== Number(c.system)), notCounted = () => { const s = new Set(counts.map(c => c.sku)); return items.filter(i => i.balance > 0 && !s.has(i.sku)); };
+let countTurn = 0; async function drawCount() {
+  const turn = ++countTurn, r = countSpan(); let l; try { l = await store.counts(r.from, r.to); } catch (e) { return toast(why(e)); } if (turn !== countTurn) return; counts = l;
+  const by = Object.fromEntries(items.map(i => [i.sku, i])), newest = new Set(), last = new Set(); for (const c of l) if (!newest.has(c.sku)) { newest.add(c.sku); last.add(c.id); }
+  all('#c-ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cway === cway)); const n = fmt(newest.size), left = notCounted(), k = fmt(left.length), d = fmt(l.filter(c => last.has(c.id) && !c.adjusted_by && Number(c.counted) !== Number(c.system)).length);
+  $('c-sum').innerHTML = `<b>${spanText(r)}</b> ` + two(`Products counted: ${n} · Different: ${d} · In stock but not counted: ${k}`, `นับแล้ว ${n} สินค้า · ไม่ตรง ${d} · มียอดแต่ยังไม่นับ ${k}`, `ရေတွက်ပြီး ${n} မျိုး · ကွာခြား ${d} · မရေတွက်ရသေး ${k}`);
+  if (cway === 'left') return $('counts').innerHTML = left.map(i => `<li><button data-sku="${esc(i.sku)}" data-count="1"><span><b>${esc(i.description)}</b><small>${esc([i.type_size, i.sku, i.customer].filter(Boolean).join(' · '))}</small></span></button></li>`).join('') || `<li><p>${two('Everything in stock is counted', 'นับครบทุกสินค้าที่มียอดแล้ว', 'လက်ကျန်ရှိ ပစ္စည်းအားလုံး ရေတွက်ပြီးပါပြီ')}</p></li>`;
+  $('counts').innerHTML = shownCounts().map(c => { const g = c.counted - c.system, m = { ...c, move_date: c.count_date, source: 'app' }; return `<li><button data-sku="${esc(c.sku)}"><span><b>${esc(by[c.sku]?.description || c.sku)}</b><small>${esc([by[c.sku]?.type_size, c.sku].filter(Boolean).join(' · '))}</small>
+<span class="cmp"><span>${two('System', 'ในระบบ', 'စနစ်')}<b>${fmt(c.system)}</b></span><span>${two('Counted', 'นับได้', 'ရေတွက်ရရှိ')}<b>${fmt(c.counted)}</b></span><span>${two('Difference', 'ต่าง', 'ကွာခြားချက်')}<b class="${g ? 'OUT' : ''}">${gapText(g)}</b></span></span>
+<span class="tag ${g && !c.adjusted_by ? 'OUT' : 'IN'}">${!g ? two('Match', 'ตรงกัน', 'ကိုက်ညီ') : c.adjusted_by ? two(`Adjusted by ${c.adjusted_by}`, `ปรับยอดแล้ว โดย ${c.adjusted_by}`, `ညှိပြီး- ${c.adjusted_by}`) : two('Different', 'ไม่ตรง', 'ကွာခြား')}</span><small>${flat('Counted by', 'นับโดย', 'ရေတွက်သူ')}: <b>${esc(c.by_name)}</b> ${when(m)}${c.note ? ' · ' + esc(c.note) : ''}</small></span></button>${g && !c.adjusted_by && last.has(c.id) ? `<span class="fixes"><button type="button" data-adjust="${esc(c.id)}">${two('Adjust Stock', 'ปรับยอดตามที่นับ', 'လက်ကျန် ညှိရန်')}</button></span>` : ''}</li>`; }).join('') || `<li><p>${cway ? two('No differences', 'ไม่มีรายการที่ไม่ตรง', 'ကွာခြားမှု မရှိပါ') : two('Nothing counted in these dates', 'ยังไม่มีการนับในช่วงนี้', 'ဤရက်များတွင် ရေတွက်မှု မရှိသေးပါ')}</p></li>`;
+}
+$('c-ways').onclick = e => { const b = e.target.closest('button'); if (b) { cway = b.dataset.cway; drawCount(); } };
+$('counts').onclick = async e => {                   // two taps: the first shows what the balance becomes
+  const b = e.target.closest('[data-adjust]'); if (!b) return; const c = counts.find(x => x.id === b.dataset.adjust), i = items.find(x => x.sku === c.sku), to = `${fmt(i.balance)} → ${fmt(i.balance + (c.counted - c.system))}`;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.classList.add('main'); b.innerHTML = two(`Tap again: ${to} pcs.`, `กดอีกครั้งเพื่อปรับ ${to} ชิ้น`, `ထပ်နှိပ်ပါ- ${to} ခု`); return; }
+  b.disabled = true; try { await took(c.sku, store.adjust(c.id)); toast(['Stock adjusted', 'ปรับยอดแล้ว', 'လက်ကျန် ညှိပြီးပါပြီ']); countOld(); } catch (x) { toast(why(x)); try { await fresh(); } catch {} } drawCount();
+};
 $('sum-cats').onclick = e => { const b = e.target.closest('button'); if (b) { mcat = b.dataset.mcat; drawSum(); } };
 $('move').onsubmit = e => {                          // first show what will be saved, in full
   e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
@@ -412,6 +470,12 @@ const FLOW = [
     ['doc', ['Choose the reason', 'เลือกเหตุผล', 'အကြောင်းရင်း ရွေးပါ'], ['Wrong product: tap Cancel instead, then scan the right one', 'ผิดสินค้า: กด "ยกเลิก" แทน แล้วสแกนสินค้าที่ถูก', 'ပစ္စည်းမှားလျှင် Cancel ကို နှိပ်ပြီး အမှန်ကို စကန်ဖတ်ပါ']],
     ['type', ['Fix only what is wrong', 'แก้เฉพาะช่องที่ผิด', 'မှားသည်ကိုသာ ပြင်ပါ'], ['Pallets, Production Date, Lot No., GIN / STN No. or Vehicle No.', 'จำนวนพาเลท วันที่ผลิต เลข Lot เลขที่เอกสาร หรือทะเบียนรถ', 'ပါလက်၊ ထုတ်လုပ်သည့်ရက်၊ Lot အမှတ်၊ GIN / STN အမှတ် သို့မဟုတ် ယာဉ်အမှတ်']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The old entry is kept. See Correction History', 'รายการเดิมไม่หาย ดูได้ที่ประวัติการแก้ไข', 'စာရင်းဟောင်း မပျောက်ပါ။ ပြင်ဆင်မှု မှတ်တမ်းတွင် ကြည့်ပါ']]]],
+  ['', ['Count the Stock', 'ตรวจนับสต็อก', 'လက်ကျန် ရေတွက်ရန်'], [
+    ['list', ['Open Stock Count', 'เปิดเมนูตรวจนับสต็อก', 'Stock Count ကို ဖွင့်ပါ'], ['Count while no goods are moving', 'นับตอนที่ไม่มีของเข้าออก', 'ပစ္စည်း အဝင်အထွက် မရှိချိန်တွင် ရေတွက်ပါ']],
+    ['scan', ['Scan the Product Card', 'สแกน Product Card', 'Product Card ကို စကန်ဖတ်ပါ'], ['Or search by code or name', 'หรือค้นหาด้วยรหัสหรือชื่อ', 'သို့မဟုတ် ကုဒ် သို့မဟုတ် အမည်ဖြင့် ရှာပါ']],
+    ['type', ['Enter what is really there', 'ใส่จำนวนที่นับได้จริง', 'တကယ်ရှိသော အရေအတွက် ထည့်ပါ'], ['Full pallets and loose pieces', 'พาเลทเต็ม และเศษเป็นชิ้น', 'ပါလက်အပြည့်နှင့် အပိုခုရေ']],
+    ['doc', ['Different? Find out why', 'ไม่ตรง ให้หาสาเหตุก่อน', 'ကွာခြားလျှင် အကြောင်းရင်း ရှာပါ'], ['Correct a wrong or missing entry first', 'แก้รายการที่คีย์ผิดหรือลืมคีย์ก่อน', 'မှားသော သို့မဟုတ် ကျန်ခဲ့သော စာရင်းကို အရင်ပြင်ပါ']],
+    ['check', ['Still different: Adjust Stock', 'ยังต่างจริง ให้กดปรับยอด', 'ကွာခြားနေသေးလျှင် Adjust Stock'], ['Your name is recorded', 'ระบบบันทึกชื่อคนปรับไว้', 'သင့်အမည်ကို မှတ်တမ်းတင်သည်']]]],
 ];
 $('flow').innerHTML = FLOW.map(([k, name, steps]) => `<section class="lane ${k}"><h3>${two(...name)}</h3><ol>${steps.map(([pic, head, what], n) => `<li><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${PIC[pic]}</svg></span><div><b><span class="no">${n + 1}.</span> ${two(...head)}</b><p>${two(...what)}</p></div></li>`).join('')}</ol></section>`).join('') + `<button type="button" class="main">${two('Start Scanning', 'เริ่มสแกน', 'စကန် စတင်ရန်')}</button>`;
 $('flow').querySelector('button').onclick = () => show('scan');
@@ -424,20 +488,21 @@ const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (docume
 function drawTheme() { const n = night(), b = $('theme'); b.classList.toggle('night', n); b.title = n ? 'Day mode · โหมดกลางวัน · နေ့မုဒ်' : 'Night mode · โหมดกลางคืน · ညမုဒ်'; b.setAttribute('aria-label', b.title); }
 $('theme').onclick = () => { const t = night() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} drawTheme(); };
 device.addEventListener('change', drawTheme); drawTheme();
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ count: drawCount, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 // Excel files: what is on the page now, all transactions, or one product's stock card. The library loads on first use.
 let excel; const loadExcel = () => excel ??= new Promise((yes, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload = () => yes(window.ExcelJS); s.onerror = () => { excel = null; s.remove(); no(Error('EXCEL')); }; document.head.append(s); });
 const day = d => new Date(d + 'T00:00:00Z');
 const COL = {
+  system: [['In the system', 'ยอดในระบบ', 'စနစ်ရှိ လက်ကျန်'], 15, '#,##0'], counted: [['Counted', 'นับได้', 'ရေတွက်ရရှိ'], 13, '#,##0'], gap: [['Difference', 'ต่าง', 'ကွာခြားချက်'], 13, '+#,##0;-#,##0;0'], adjusted: [['Adjusted by', 'ปรับยอดโดย', 'ညှိသူ'], 16],
   age: [['Days since production', 'อายุ (วัน)', 'ရက်ပေါင်း'], 16, '#,##0'], since: [['Production date', 'วันที่ผลิต', 'ထုတ်လုပ်သည့်ရက်'], 44], left: [['Pcs. left', 'เหลือ (ชิ้น)', 'ကျန် (ခု)'], 14, '#,##0', 1], period: [['Date', 'วันที่', 'ရက်စွဲ'], 14],
   date: [['Date', 'วันที่', 'ရက်စွဲ'], 12, 'dd/mm/yyyy'], product: [['Product', 'สินค้า', 'ကုန်ပစ္စည်း'], 38], sku: [['Code', 'รหัส', 'ကုဒ်'], 20], size: [['Size', 'ขนาด', 'အရွယ်အစား'], 24], customer: [['Customer', 'ลูกค้า', 'ဖောက်သည်'], 20], group: [['Group', 'กลุ่ม', 'အုပ်စု'], 13],
   pack: [['Pcs. per pallet', 'ชิ้นต่อพาเลท', 'ပါလက်တစ်ခုလျှင် (ခု)'], 19, '#,##0'], pallets: [['Full pallets', 'พาเลทเต็ม', 'ပါလက် အပြည့်'], 15, '#,##0'], loose: [['Loose (pcs.)', 'เศษ (ชิ้น)', 'အပို (ခု)'], 12, '#,##0'], balance: [['Balance (pcs.)', 'คงเหลือ (ชิ้น)', 'လက်ကျန် (ခု)'], 15, '#,##0', 1],
   in: [['In', 'รับ', 'အဝင်'], 12, '#,##0', 1], out: [['Out', 'จ่าย', 'အထွက်'], 12, '#,##0', 1], after: [['Balance', 'คงเหลือ', 'လက်ကျန်'], 13, '#,##0'], doc: [['Document No.', 'เลขที่เอกสาร', 'စာရွက်စာတမ်း အမှတ်'], 18], lot: [['Lot No.', 'เลข Lot', 'Lot အမှတ်'], 12], lotm: [['Production month', 'เดือนผลิต', 'ထုတ်လုပ်သည့်လ'], 16], was: [['Before', 'ก่อนแก้', 'မပြင်မီ'], 40], became: [['After', 'หลังแก้', 'ပြင်ပြီး'], 40], reason: [['Reason', 'เหตุผล', 'အကြောင်းရင်း'], 26], first: [['Entered by', 'คีย์โดย', 'ထည့်သူ'], 16], fixer: [['Changed by', 'แก้โดย', 'ပြင်သူ'], 16],
   car: [['Vehicle No.', 'ทะเบียนรถ', 'ယာဉ်အမှတ်'], 14], shift: [['Shift', 'กะ', 'အဆိုင်း'], 14], made: [['Production date', 'วันที่ผลิต', 'ထုတ်လုပ်သည့်ရက်'], 14, 'dd/mm/yyyy'], approved: [['Approved by', 'ผู้อนุมัติ', 'ခွင့်ပြုသူ'], 18], note: [['Remark', 'หมายเหตุ', 'မှတ်ချက်'], 28], by: [['Recorded by', 'ผู้บันทึก', 'မှတ်တမ်းတင်သူ'], 16],
 };
-const moveRow = (m, i = {}) => ({ date: day(m.move_date), product: i.description, sku: m.sku, customer: i.customer, in: m.dir === 'IN' ? +m.qty : null, out: m.dir === 'OUT' ? +m.qty : null, after: +m.balance_after, doc: m.doc_no, lot: m.lot, lotm: m.lot_month && mY(m.lot_month), car: m.car_no, shift: m.shift, made: m.made_on ? day(m.made_on) : null, approved: m.approved_by, note: [m.reverses && 'Reversal', m.corrects && 'Corrected entry', m.reason, m.note, m.approved_by && 'Approved by ' + m.approved_by].filter(Boolean).join(' · '), by: m.by_name || (m.source === 'app' ? '' : 'Excel') });
+const moveRow = (m, i = {}) => ({ date: day(m.move_date), product: i.description, sku: m.sku, customer: i.customer, in: m.dir === 'IN' ? +m.qty : null, out: m.dir === 'OUT' ? +m.qty : null, after: +m.balance_after, doc: m.doc_no, lot: m.lot, lotm: m.lot_month && mY(m.lot_month), car: m.car_no, shift: m.shift, made: m.made_on ? day(m.made_on) : null, approved: m.approved_by, note: [m.count_id && 'Stock count adjustment', m.reverses && 'Reversal', m.corrects && 'Corrected entry', m.reason, m.note, m.approved_by && 'Approved by ' + m.approved_by].filter(Boolean).join(' · '), by: m.by_name || (m.source === 'app' ? '' : 'Excel') });
 async function book(file, title, sub, keys, rows) {
   const X = await loadExcel(), wb = new X.Workbook(), ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 5 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '5:5', margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
   const now = new Date(), font = { name: 'Tahoma', size: 10 }, line = { style: 'thin', color: { argb: 'FFD5DBE1' } }, last = 5 + rows.length, end = ws.getColumn(keys.length).letter;
@@ -460,6 +525,11 @@ const EXPORT = {
   },
   async fix() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawFixes(); const name = { IN: 'Receive', OUT: 'Issue' }[fway]; return book('Correction-History' + (name ? '-' + name : ''), 'Correction History', [name, spanText(span.fix)].filter(Boolean).join(' · '), ['date', 'product', 'sku', 'was', 'became', 'reason', 'first', 'fixer'], shownFixes().map(c => ({ date: day(c.by.move_date), product: by[c.was.sku]?.description, sku: c.was.sku, was: brief(c.was), became: c.now ? brief(c.now) : 'Cancelled', reason: c.by.reason, first: c.was.by_name, fixer: c.by.by_name }))); },
   async dup() { const by = Object.fromEntries(items.map(i => [i.sku, i])); await drawDups(); return book('Duplicate-Lots', 'Duplicate Lots', `Production month ${mY($('dmon').value)}`, ['product', 'sku', 'lotm', 'lot', 'date', 'note', 'by'], dups.flatMap(d => d.rows.map(m => ({ product: by[d.sku]?.description, sku: d.sku, lotm: mY(monthOf(m)), lot: runs(d.lots), date: day(m.move_date), note: brief(m), by: m.by_name || 'Excel' })))); },
+  async count() {
+    await drawCount(); const by = Object.fromEntries(items.map(i => [i.sku, i])), r = countSpan(), sub = [{ diff: 'Different', left: 'Not counted' }[cway], spanText(r)].filter(Boolean).join(' · ');
+    if (cway === 'left') return book('Stock-Count-Not-Counted', 'Stock Count', sub, ['product', 'sku', 'size', 'customer', 'balance'], notCounted().map(i => ({ product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, balance: i.balance })));
+    return book('Stock-Count', 'Stock Count', sub, ['date', 'product', 'sku', 'size', 'system', 'counted', 'gap', 'adjusted', 'note', 'by'], shownCounts().map(c => ({ date: day(c.count_date), product: by[c.sku]?.description, sku: c.sku, size: by[c.sku]?.type_size, system: +c.system, counted: +c.counted, gap: c.counted - c.system, adjusted: c.adjusted_by, note: c.note, by: c.by_name })));
+  },
   async old() { await drawOld(); return book('Old-Stock', 'Old Stock', `Made before ${mY(cutoff(2))}`, ['product', 'sku', 'size', 'customer', 'lot', 'since', 'age', 'left'], olds.flatMap(({ i, l }) => l.map(x => ({ product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, lot: x.lot, since: madeText(x)[0], age: age(x), left: x.left })))); },
   async sum() { await drawSum(); return book('Summary', 'Summary', [mcat, spanText(sumSpan())].filter(Boolean).join(' · '), ['period', 'in', 'out'], sumRows.map(([k, o]) => ({ period: mY(k), in: o.IN, out: o.OUT }))); },
   async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'made', 'lot', 'lotm', 'doc', 'car', 'shift', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
