@@ -1,7 +1,7 @@
 // Two stores with the same methods: Supabase for real use, this browser for trial.
 const newId = () => crypto.randomUUID ? crypto.randomUUID() :
   '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; };
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Yangon' });      // the warehouse's day, the same as the database, whatever the phone is set to
 
 // A Lot is known by its number and the month it was made. Entries from before that was recorded count in the month they were received.
 const monthOf = m => m.lot_month || m.move_date.slice(0, 7);
