@@ -235,6 +235,11 @@ $('yes').onclick = async () => {
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
+// Day / night: follows the device until someone picks; the pick is kept on this device.
+const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (document.documentElement.dataset.theme || (device.matches ? 'dark' : 'light')) === 'dark';
+function drawTheme() { const n = night(), b = $('theme'); b.classList.toggle('night', n); b.title = n ? 'Day mode · โหมดกลางวัน · နေ့မုဒ်' : 'Night mode · โหมดกลางคืน · ညမုဒ်'; b.setAttribute('aria-label', b.title); }
+$('theme').onclick = () => { const t = night() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} drawTheme(); };
+device.addEventListener('change', drawTheme); drawTheme();
 $('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
