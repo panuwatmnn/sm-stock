@@ -9,10 +9,12 @@ query = q0[0] if q0 else items[0]['sku']; n = len(items); SHOW = 8
 hits = [k for k, i in enumerate(items) if query.lower() in f"{i['sku']} {i['name']} {i['size']} {i['customer']}".lower()]
 exact = [k for k, i in enumerate(items) if i['sku'].lower() == query.lower()]; pick = (exact or hits or [None])[0]; it = items[pick] if pick is not None else None
 wb = xlsxwriter.Workbook(out); ws = wb.add_worksheet('Card'); da = wb.add_worksheet('Data')
-m = 10 if big else 4                                     # one QR square, in pixels
+m = 10 if big else 4
 left, head, tag, val, sku_h, foot = (231, 64, 18, 58, 30, 92) if big else (127, 31, 13, 24, 15, 23)
 FONT = dict(tag=11, co=17, free=24, qty=32, name=32, size=18, sku=14) if big else dict(tag=6.5, co=9.5, free=13, qty=17, name=13, size=10, sku=7.5)
 if food: m, foot = 9, 58
+sq = 4 if big else 3                                      # one QR square, in pixels; m is the size the layout was drawn with
+up, below = (72, 63) if food else (98, 60) if big else (17, 15); lab_h = 18 if big else 12      # rows above and below the QR code
 rows, gap = (2, 44) if big else (5, 13)
 F = lambda **k: wb.add_format({'font_name': 'Arial', 'valign': 'vcenter', **k})
 # --- Data: change quantities here
@@ -36,7 +38,9 @@ if food: da.write(2, 8, 'Can height', F(font_color='#999999')); da.write_formula
 N = 3 if food else 2                                      # columns left of the QR box
 W = N + 3 + 21 + 3; cards = [0] if big else [0, W + 2]; last = cards[-1] + W - 1
 for c0 in cards:
-    [ws.set_column_pixels(c0 + k, c0 + k, w) for k, w in enumerate((183, 183, 123) if food else (left, left))]; ws.set_column_pixels(c0 + N, c0 + W - 1, m)
+    [ws.set_column_pixels(c0 + k, c0 + k, w) for k, w in enumerate((183, 183, 123) if food else (left, left))]; ws.set_column_pixels(c0 + N, c0 + W - 1, sq)
+    side = 6 * m + 21 * (m - sq)                          # the white space left and right of the QR code
+    for k, x in enumerate((0, 1, 2, 24, 25, 26)): ws.set_column_pixels(c0 + N + x, c0 + N + x, side * (k + 1) // 6 - side * k // 6)
     if c0: ws.set_column_pixels(c0 - 2, c0 - 1, 8)        # half of the gap on each side of the cutting line
 # --- search panel (not printed)
 yellow = F(bold=True, font_size=16, bg_color='#FFF2CC', border=2, border_color='#0064D9', locked=False, align='left', indent=1)
@@ -72,7 +76,7 @@ for s in range(rows):
         if not big: ws.write_blank(t - 1, W, None, F(right=3, right_color='#666666'))
     if not big:
         for rr in range(t, t + ROWS): ws.write_blank(rr, W, None, F(right=3, right_color='#666666'))
-    for k, h in enumerate([head, tag, val, m, m] + [m] * 21 + [sku_h, tag] + ([32, tag] if food else []) + [foot]): ws.set_row_pixels(t + k, h)
+    for k, h in enumerate([head, tag, val, lab_h, up] + [sq] * 21 + [below, tag] + ([32, tag] if food else []) + [foot]): ws.set_row_pixels(t + k, h)
     for c0 in cards:
         a, b, q, e = c0, c0 + 1, c0 + N, c0 + W - 1; c = q - 1; small = dict(font_size=FONT['tag'], indent=1, align='left')
         y = t + 5; z = y + 22
@@ -86,25 +90,25 @@ for s in range(rows):
         hh = head * .7
         ws.insert_image(t, a, logo, {'x_scale': hh / ih, 'y_scale': hh / ih, 'x_offset': left * .06, 'y_offset': head * .15, 'object_position': 1, 'decorative': True})
         for c1, c2, name in (((a, a, 'Pallet No.'), (b, b, 'Quantity (Pcs/Pallet)'), (c, c, 'Time'), (q, e, 'QC Inspector')) if food else ((a, a, 'Lot No.'), (b, b, 'Quantity (pcs.)'), (q, e, 'Time'))): block(t + 1, c1, t + 1, c2, name, **small)
-        free = dict(bold=True, font_size=FONT['free'], indent=1, align='left', locked=False); block(t + 2, a, t + 2, a, **free); block(t + 2, q, t + 2, e, **free)
+        free = dict(font_size=FONT['free'], indent=1, align='left', locked=False); block(t + 2, a, t + 2, a, **free); block(t + 2, q, t + 2, e, **free)
         if food: block(t + 2, c, t + 2, c, **free)
-        block(t + 2, b, t + 2, b, formula=(f'=IF(Data!$J$1=0,"",IF(N(INDEX({R("E")},Data!$J$1))=0,"",INDEX({R("E")},Data!$J$1)))', (it['qty'] or '') if it else ''), bold=True, font_size=FONT['qty'], indent=1, align='left', num_format='#,##0')
+        block(t + 2, b, t + 2, b, formula=(f'=IF(Data!$J$1=0,"",IF(N(INDEX({R("E")},Data!$J$1))=0,"",INDEX({R("E")},Data!$J$1)))', (it['qty'] or '') if it else ''), font_size=FONT['qty'], indent=1, align='left', num_format='#,##0')
         if food:
-            p = it['parts'] if it else [''] * 5; bold = dict(bold=True, align='left', indent=1)
-            block(t + 3, a, t + 4, c, 'Can Size', **small); block(y, b, y + 12, b)      # the big number is a text box that shows Data!J3, drawn as an outline to save ink
-            ws.insert_textbox(y, b, p[1], {'textlink': '=Data!$J$3', 'width': 183, 'height': 13 * m, 'object_position': 1, 'fill': {'none': True}, 'line': {'none': True}, 'font': {'name': 'Arial', 'bold': True, 'size': 72, 'color': '#FFFFFF'}, 'align': {'vertical': 'middle', 'horizontal': 'center'}})
-            for c1, col_, v, side in ((a, 'L', p[0], 'right'), (c, 'N', p[2], 'left')): block(y, c1, y + 10, c1, formula=got(col_, v), bold=True, font_size=27 if c1 == a else 20, align=side, valign='bottom'); block(y + 11, c1, y + 12, c1)
-            block(y + 13, a, y + 14, c, 'Product', **small); block(y + 15, a, y + 21, c, formula=got('B', it['name'] if it else ''), font_size=15, valign='top', **bold)
-            for c1, c2, name, col_, v in ((a, b, 'Lacquer (Body)', 'O', p[3]), (c, e, 'Lacquer (End)', 'P', p[4])): block(z, c1, z, c2, name, **small); block(z + 1, c1, z + 1, c2, formula=got(col_, v), font_size=14, **bold)
+            p = it['parts'] if it else [''] * 5; plain = dict(align='left', indent=1)
+            block(t + 3, a, t + 3, c, 'Can Size', **small); block(t + 4, b, y + 12, b)      # the big number is a text box that shows Data!J3, drawn as an outline to save ink
+            ws.insert_textbox(t + 4, b, p[1], {'textlink': '=Data!$J$3', 'width': 183, 'height': up + 13 * sq, 'object_position': 1, 'fill': {'none': True}, 'line': {'none': True}, 'font': {'name': 'Arial', 'bold': True, 'size': 72, 'color': '#FFFFFF'}, 'align': {'vertical': 'middle', 'horizontal': 'center'}})
+            for c1, col_, v, side in ((a, 'L', p[0], 'right'), (c, 'N', p[2], 'left')): block(t + 4, c1, y + 9, c1, formula=got(col_, v), font_size=27 if c1 == a else 20, align=side, valign='bottom'); block(y + 10, c1, y + 12, c1)
+            block(y + 13, a, y + 16, c, 'Product', **small); block(y + 17, a, y + 21, c, formula=got('B', it['name'] if it else ''), font_size=15, valign='top', **plain)
+            for c1, c2, name, col_, v in ((a, b, 'Lacquer (Body)', 'O', p[3]), (c, e, 'Lacquer (End)', 'P', p[4])): block(z, c1, z, c2, name, **small); block(z + 1, c1, z + 1, c2, formula=got(col_, v), font_size=14, **plain)
             for c1, c2, name in ((a, b, 'Date'), (c, e, 'Remark')): block(z + 2, c1, z + 2, c2, name, **small); block(z + 3, c1, z + 3, c2, **free)
         else:
-            n1, n2, n3 = (y, y + 16, y + 18) if big else (y + 1, y + 16, y + 19)      # last rows of: label, name, label
-            block(t + 3, a, n1 - 1, b, 'Product Name', **small); block(n1, a, n2, b, formula=got('B', it['name'] if it else ''), bold=True, align='left', font_size=FONT['name'], text_wrap=True, indent=1)
-            block(n2 + 1, a, n3, b, 'Size', **small); block(n3 + 1, a, y + 21, b, formula=got('C', it['size'] if it else ''), bold=True, align='left', font_size=FONT['size'], indent=1)
+            n1, n2, n3 = (t + 4, y + 16, y + 20) if big else (t + 4, y + 15, y + 19)      # last rows of: label, name, label
+            block(t + 3, a, n1 - 1, b, 'Product Name', **small); block(n1, a, n2, b, formula=got('B', it['name'] if it else ''), align='left', font_size=FONT['name'], text_wrap=True, indent=1)
+            block(n2 + 1, a, n3, b, 'Size', **small); block(n3 + 1, a, y + 21, b, formula=got('C', it['size'] if it else ''), align='left', font_size=FONT['size'], indent=1)
         for i in range(21):
             for j in range(21): ws.write_formula(y + i, q + 3 + j, f'=MID(Data!$J$2,{i * 21 + j + 1},1)', hidden, it['bits'][i * 21 + j] if it else '')
         ws.conditional_format(y, q + 3, y + 20, q + 23, {'type': 'formula', 'criteria': f'={at(y, q + 3)}="1"', 'format': black})
-        block(y + 21, q, y + 21, e, formula=got('A', it['sku'] if it else ''), bold=True, font_size=FONT['sku'], align='center')
+        block(y + 21, q, y + 21, e, formula=got('A', it['sku'] if it else ''), font_size=FONT['sku'], align='center', valign='vcenter' if big else 'top')
         if not food: block(z, a, z, b, 'Date', **small); block(z, q, z, e, 'QC PASS', **small); block(z + 1, a, z + 1, b, **free); block(z + 1, q, z + 1, e, **free)
 ws.print_area(top, 0, top + rows * (ROWS + 2) - 3, last); ws.set_paper(9); ws.set_portrait()
 ws.set_margins(.3, .3, .3, .3); ws.set_header('', {'margin': 0}); ws.set_footer('', {'margin': 0}); ws.fit_to_pages(1, 1); ws.center_horizontally(); ws.center_vertically(); ws.hide_gridlines(2)
