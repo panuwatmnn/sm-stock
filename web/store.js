@@ -52,7 +52,6 @@ class TrialStore {
   }
   async fixes() { return pairs(this.own.moves.filter(m => m.reverses || m.corrects), this.own.moves); }
   async between(from, to) { return (await this.every()).filter(m => m.move_date >= from && m.move_date <= to); }
-  async first() { return this.base[0]?.move_date || today(); }
   async receipts(from) { return [...this.base, ...this.own.moves].filter(m => m.move_date >= from); }
   async link(code, sku) { this.own.codes[code] = sku; this.save(); }
   reset() { localStorage.removeItem(this.key); }
@@ -94,7 +93,6 @@ class CloudStore {
     return pairs(l, olds);
   }
   between(from, to) { return this.every('', q => q.gte('move_date', from).lte('move_date', to)); }
-  async first() { const r = await this.ask(this.db.from('moves').select('move_date').order('move_date').limit(1)); return r[0]?.move_date || today(); }
   receipts(from) { return this.every('', q => q.gte('move_date', from)); }
   args(m) { return { p_dir: m.dir, p_qty: m.qty, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_approved: m.approved_by || '', p_month: m.lot_month || '', p_again: !!m.again, ...(m.made_on && { p_made: m.made_on }) }; }
   correct({ id, of, reason, next }) { return this.ask(this.db.rpc('correct_move', { p_id: id, p_of: of, p_reason: reason, ...(next && { p_new: next.id, ...this.args(next) }) })); }

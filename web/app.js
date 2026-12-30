@@ -89,29 +89,22 @@ async function drawDay() {
 }
 const drawStock = () => { drawItems(); drawDay(); };
 function drawHits() { const q = $('find').value; $('hits').innerHTML = q.trim() ? items.filter(match(q)).slice(0, 30).map(line).join('') || none : ''; }
-// Dates for the two histories: a set of days or a set of months, each From and To. Choosing in one set clears the other.
+// Dates for the two histories, From and To.
 const span = { log: null, fix: null };
-const spanText = r => r ? r.set === 'm' ? r.from.slice(0, 7) === r.to.slice(0, 7) ? mY(r.from.slice(0, 7)) : `${mY(r.from.slice(0, 7))} – ${mY(r.to.slice(0, 7))}` : r.from === r.to ? mY(r.from) : `${mY(r.from)} – ${mY(r.to)}` : '';
-const monthEnd = m => { const [y, n] = m.split('-').map(Number); return `${m}-${new Date(Date.UTC(y, n, 0)).getUTCDate()}`; };
+const spanText = r => !r ? '' : r.from === r.to ? mY(r.from) : `${mY(r.from)} – ${mY(r.to)}`;
 function dates(id, draw) {
-  const box = $(id + '-when'), ft = [['From', 'จาก', 'မှ'], ['To', 'ถึง', 'အထိ']], set = (k, name, field) => `<fieldset data-set="${k}"><legend>${two(...name)}</legend>${ft.map((t, n) => `<label>${two(...t)}${field(n)}</label>`).join('')}</fieldset>`;
-  box.innerHTML = set('d', ['By day', 'ชุดวัน', 'ရက်အလိုက်'], n => `<input type="date" id="${id}-d${n}">`) + set('m', ['By month', 'ชุดเดือน', 'လအလိုက်'], n => `<select id="${id}-m${n}"></select>`) + `<button type="button" id="${id}-all" hidden>${two('Clear Dates', 'ล้างช่วงวันที่', 'ရက်စွဲ ဖျက်ရန်')}</button>`;
-  const f = (k, n) => $(id + '-' + k + n), clear = k => [0, 1].forEach(n => f(k, n).value = '');
-  const done = r => { span[id] = r; $(id + '-all').hidden = !r; box.querySelectorAll('fieldset').forEach(x => x.classList.toggle('on', x.dataset.set === r?.set)); draw(); };
+  const box = $(id + '-when'), field = (n, ...t) => `<label>${two(...t)}<input type="date" id="${id}-d${n}"></label>`;
+  box.innerHTML = `<fieldset><legend>${two('Dates', 'ช่วงวันที่', 'ရက်စွဲ')}</legend>${field(0, 'From', 'จาก', 'မှ')}${field(1, 'To', 'ถึง', 'အထိ')}<button type="button" id="${id}-all" hidden>${two('Clear Dates', 'ล้างช่วงวันที่', 'ရက်စွဲ ဖျက်ရန်')}</button></fieldset>`;
+  const f = n => $(id + '-d' + n), done = r => { span[id] = r; $(id + '-all').hidden = !r; box.firstChild.classList.toggle('on', !!r); draw(); };
   box.onchange = e => {
-    const k = e.target.closest('fieldset').dataset.set, n = e.target === f(k, 1) ? 1 : 0, v = e.target.value, o = f(k, 1 - n); clear(k === 'd' ? 'm' : 'd');
+    const n = e.target === f(1) ? 1 : 0, v = e.target.value, o = f(1 - n);
     if (!v) { if (!o.value) return done(null); e.target.value = o.value; } else if (!o.value || (n ? o.value > v : o.value < v)) o.value = v;      // one date alone means that day only
-    const a = f(k, 0).value, b = f(k, 1).value; done(k === 'd' ? { set: k, from: a, to: b } : { set: k, from: a + '-01', to: monthEnd(b) });
+    done({ from: f(0).value, to: f(1).value });
   };
-  $(id + '-all').onclick = () => { clear('d'); clear('m'); done(null); };
-}
-let firstDay; async function fillSpan(id) {        // the months that can hold entries: from the first entry to this month
-  firstDay ??= await store.first(); const l = []; let [y, m] = today().slice(0, 7).split('-').map(Number);
-  for (let k = today().slice(0, 7); k >= firstDay.slice(0, 7) && l.length < 240;) { l.push(k); m--; if (!m) { m = 12; y--; } k = `${y}-${String(m).padStart(2, 0)}`; }
-  for (const n of [0, 1]) { const e = $(`${id}-m${n}`), was = e.value; e.innerHTML = '<option value="">–</option>' + l.map(k => `<option value="${k}">${mY(k)}</option>`).join(''); e.value = was; $(`${id}-d${n}`).max = today(); }
+  $(id + '-all').onclick = () => { f(0).value = f(1).value = ''; done(null); };
 }
 let logTurn = 0; async function drawLog() {
-  const turn = ++logTurn, r = span.log; let l; try { await fillSpan('log'); l = r ? (await store.between(r.from, r.to)).reverse() : await store.recent(); } catch (e) { return toast(why(e)); }
+  const turn = ++logTurn, r = span.log; let l; try { l = r ? (await store.between(r.from, r.to)).reverse() : await store.recent(); } catch (e) { return toast(why(e)); }
   if (turn !== logTurn) return; logRows = l; drawRows();
 }
 const mark = m => m.reverses ? flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း') : m.corrects ? flat('Corrected entry', 'รายการที่แก้แล้ว', 'ပြင်ပြီး စာရင်း') : '';
@@ -296,7 +289,7 @@ $('f-stop').onclick = () => { endFix(); $('err').textContent = ''; setDir(null);
 const nameIt = () => $('s-item').innerHTML = `<b>${esc(cur.description)}</b><span>${esc(cur.type_size || '')}</span><span>${esc(cur.sku)}</span>`;
 // Receive or Issue: an entry that was changed from one to the other is in both lists.
 const shownFixes = () => fixes.filter(c => (!fway || c.was.dir === fway || c.now?.dir === fway) && (!span.fix || c.by.move_date >= span.fix.from && c.by.move_date <= span.fix.to));      // by the day of the correction
-async function drawFixes() { try { await fillSpan('fix'); fixes = await store.fixes(); } catch (e) { return toast(why(e)); } listFixes(); }
+async function drawFixes() { try { fixes = await store.fixes(); } catch (e) { return toast(why(e)); } listFixes(); }
 dates('log', drawLog); dates('fix', () => listFixes()); $('fways').onclick = e => { const b = e.target.closest('button'); if (b) { fway = b.dataset.fway; listFixes(); } };
 function listFixes() {
   const by = Object.fromEntries(items.map(i => [i.sku, i])); all('#fways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fway === fway));

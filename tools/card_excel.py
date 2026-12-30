@@ -31,6 +31,7 @@ if food:
         for j, v in enumerate(i['parts']): da.write_string(k + 1, 11 + j, v, F())
 got = lambda c, v: (f'=IF(Data!$J$1=0,"",INDEX({R(c)},Data!$J$1)&"")', v if it else '')
 da.write(1, 8, 'QR', F(font_color='#999999')); da.write_formula(1, 9, *((lambda f, v: (f, F(font_color='#999999'), v))(*got('F', it['bits'] if it else ''))))
+if food: da.write(2, 8, 'Can height', F(font_color='#999999')); da.write_formula(2, 9, *((lambda f, v: (f, F(font_color='#999999'), v))(*got('M', it['parts'][1] if it else ''))))
 # --- columns: per card Lot | Quantity | quiet x3 | 21 squares | quiet x3
 N = 3 if food else 2                                      # columns left of the QR box
 W = N + 3 + 21 + 3; cards = [0] if big else [0, W + 2]; last = cards[-1] + W - 1
@@ -90,7 +91,8 @@ for s in range(rows):
         block(t + 2, b, t + 2, b, formula=(f'=IF(Data!$J$1=0,"",IF(N(INDEX({R("E")},Data!$J$1))=0,"",INDEX({R("E")},Data!$J$1)))', (it['qty'] or '') if it else ''), bold=True, font_size=FONT['qty'], indent=1, align='left', num_format='#,##0')
         if food:
             p = it['parts'] if it else [''] * 5; bold = dict(bold=True, align='left', indent=1)
-            block(t + 3, a, t + 4, c, 'Can Size', **small); block(y, b, y + 12, b, formula=got('M', p[1]), bold=True, font_size=72, align='center')
+            block(t + 3, a, t + 4, c, 'Can Size', **small); block(y, b, y + 12, b)      # the big number is a text box that shows Data!J3, drawn as an outline to save ink
+            ws.insert_textbox(y, b, p[1], {'textlink': '=Data!$J$3', 'width': 183, 'height': 13 * m, 'object_position': 1, 'fill': {'none': True}, 'line': {'none': True}, 'font': {'name': 'Arial', 'bold': True, 'size': 72, 'color': '#FFFFFF'}, 'align': {'vertical': 'middle', 'horizontal': 'center'}})
             for c1, col_, v, side in ((a, 'L', p[0], 'right'), (c, 'N', p[2], 'left')): block(y, c1, y + 10, c1, formula=got(col_, v), bold=True, font_size=27 if c1 == a else 20, align=side, valign='bottom'); block(y + 11, c1, y + 12, c1)
             block(y + 13, a, y + 14, c, 'Product', **small); block(y + 15, a, y + 21, c, formula=got('B', it['name'] if it else ''), font_size=15, valign='top', **bold)
             for c1, c2, name, col_, v in ((a, b, 'Lacquer (Body)', 'O', p[3]), (c, e, 'Lacquer (End)', 'P', p[4])): block(z, c1, z, c2, name, **small); block(z + 1, c1, z + 1, c2, formula=got(col_, v), font_size=14, **bold)
@@ -107,4 +109,14 @@ for s in range(rows):
 ws.print_area(top, 0, top + rows * (ROWS + 2) - 3, last); ws.set_paper(9); ws.set_portrait()
 ws.set_margins(.3, .3, .3, .3); ws.set_header('', {'margin': 0}); ws.set_footer('', {'margin': 0}); ws.fit_to_pages(1, 1); ws.center_horizontally(); ws.center_vertically(); ws.hide_gridlines(2)
 ws.protect('', {'select_locked_cells': True, 'format_cells': True}); ws.set_selection(1, 1, 1, 1); ws.set_zoom(90); wb.close()
+if food:                                                  # the outline of the letters: xlsxwriter has no setting for it
+    import re, shutil, zipfile
+    with zipfile.ZipFile(out) as z, zipfile.ZipFile(out + '.tmp', 'w', zipfile.ZIP_DEFLATED) as o:
+        for f in z.infolist():
+            d = z.read(f)
+            if f.filename.startswith('xl/drawings/drawing'):
+                t, k = re.subn(r'(<a:(?:rPr|endParaRPr)\b[^>]*sz="7200"[^>]*>)(<a:solidFill>)', r'\1<a:ln w="15875"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>\2', d.decode()); assert k >= 2, k
+                t = re.sub(r'<a:bodyPr [^>]*?/?>', lambda m: re.sub(r' (?:lIns|rIns|tIns|bIns)="\d+"', '', m[0]).replace('<a:bodyPr', '<a:bodyPr lIns="0" rIns="0" tIns="0" bIns="0"'), t); d = t.encode()
+            o.writestr(f, d)
+    shutil.move(out + '.tmp', out)
 print(which, n, 'items; shown:', it and it['sku'])
