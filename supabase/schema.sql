@@ -19,6 +19,7 @@ create table public.moves (
   doc_no text not null default '', lot text not null default '', car_no text not null default '',
   shift text not null default '', note text not null default '', approved_by text not null default '',
   lot_month text not null default '',             -- YYYY-MM the Lot was made: Lot numbers start again every month
+  made_on date,                                   -- production date of the goods issued
   reason text not null default '',                -- why an entry was corrected
   corrects uuid unique references public.moves,   -- the wrong entry this one takes the place of
   reverses uuid unique references public.moves,   -- unique: an entry can be reversed only once
@@ -63,7 +64,7 @@ begin
 end $$;
 -- The only way to change stock. Locks the item, so two phones cannot take the same pallet or receive the same Lot.
 create function public.post_move(p_id uuid, p_sku text, p_dir text, p_qty numeric, p_doc text default '', p_lot text default '',
-  p_car text default '', p_shift text default '', p_note text default '', p_approved text default '', p_month text default '', p_again boolean default false)
+  p_car text default '', p_shift text default '', p_note text default '', p_approved text default '', p_month text default '', p_again boolean default false, p_made date default null)
 returns public.moves language plpgsql security definer set search_path = '' as $$
 declare it public.items; mv public.moves; bal numeric; d date := (now() at time zone 'Asia/Yangon')::date;
 begin
@@ -74,19 +75,20 @@ begin
   if found then return mv; end if;               -- a retry after a lost reply does not count twice
   p_lot := trim(coalesce(p_lot,'')); p_month := case when p_dir = 'IN' and p_lot <> '' then coalesce(nullif(p_month,''), to_char(d,'YYYY-MM')) else '' end;
   perform public.check_entry(p_sku, p_dir, p_qty, p_lot, p_month, p_again, null);
+  if p_made > d then raise exception 'BAD_MADE'; end if;
   bal := it.balance + case p_dir when 'IN' then p_qty else -p_qty end;
   if p_dir = 'OUT' and bal < 0 then raise exception 'NOT_ENOUGH'; end if;
   update public.items set balance = bal where sku = p_sku;
-  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, created_by, by_name)
+  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, created_by, by_name)
   values (p_id, p_sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-    left(trim(coalesce(p_approved,'')), 80), auth.uid(), (select name from public.profiles where id = auth.uid()))
+    left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, auth.uid(), (select name from public.profiles where id = auth.uid()))
   returning * into mv;
   return mv;
 end $$;
 -- Correct an entry without deleting it: a reversal, then (unless it is only cancelled: p_new is null) the right entry, both or neither.
 -- A Storekeeper: own entries, on the same day. A Store Admin: any entry made in the app. A Manager: none.
 create function public.correct_move(p_id uuid, p_of uuid, p_reason text, p_new uuid default null, p_dir text default null, p_qty numeric default null, p_doc text default '',
-  p_lot text default '', p_car text default '', p_shift text default '', p_note text default '', p_approved text default '', p_month text default '', p_again boolean default false)
+  p_lot text default '', p_car text default '', p_shift text default '', p_note text default '', p_approved text default '', p_month text default '', p_again boolean default false, p_made date default null)
 returns public.moves language plpgsql security definer set search_path = '' as $$
 declare it public.items; org public.moves; mv public.moves; me public.profiles; mid numeric; bal numeric; d date := (now() at time zone 'Asia/Yangon')::date;
 begin
@@ -105,17 +107,18 @@ begin
   if p_new is not null then
     p_lot := trim(coalesce(p_lot,'')); p_month := case when p_dir = 'IN' and p_lot <> '' then coalesce(nullif(p_month,''), nullif(org.lot_month,''), to_char(d,'YYYY-MM')) else '' end;
     perform public.check_entry(org.sku, p_dir, p_qty, p_lot, p_month, p_again, p_of);
+    if p_made > d then raise exception 'BAD_MADE'; end if;
     bal := mid + case p_dir when 'IN' then p_qty else -p_qty end;
   end if;
   if bal < 0 and bal < it.balance then raise exception 'NOT_ENOUGH'; end if;
   update public.items set balance = bal where sku = org.sku;
-  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, reason, reverses, created_by, by_name)
-  values (p_id, org.sku, case org.dir when 'IN' then 'OUT' else 'IN' end, org.qty, mid, d, org.doc_no, org.lot, org.lot_month, org.car_no, org.shift, left(trim(p_reason), 200), p_of, me.id, me.name)
+  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, made_on, reason, reverses, created_by, by_name)
+  values (p_id, org.sku, case org.dir when 'IN' then 'OUT' else 'IN' end, org.qty, mid, d, org.doc_no, org.lot, org.lot_month, org.car_no, org.shift, org.made_on, left(trim(p_reason), 200), p_of, me.id, me.name)
   returning * into mv;
   if p_new is not null then
-    insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, reason, corrects, created_by, by_name)
+    insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, lot_month, car_no, shift, note, approved_by, made_on, reason, corrects, created_by, by_name)
     values (p_new, org.sku, p_dir, p_qty, bal, d, coalesce(p_doc,''), p_lot, p_month, coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''),
-      left(trim(coalesce(p_approved,'')), 80), left(trim(p_reason), 200), p_of, me.id, me.name)
+      left(trim(coalesce(p_approved,'')), 80), case when p_dir = 'OUT' then p_made end, left(trim(p_reason), 200), p_of, me.id, me.name)
     returning * into mv;
   end if;
   return mv;
@@ -153,5 +156,5 @@ revoke all on public.profiles, public.items, public.moves, public.barcodes from 
 grant select on public.profiles, public.items, public.moves, public.barcodes to authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.is_active(), public.approvers(), public.is_admin(), public.link_barcode(text,text),
-  public.post_move(uuid,text,text,numeric,text,text,text,text,text,text,text,boolean),
-  public.correct_move(uuid,uuid,text,uuid,text,numeric,text,text,text,text,text,text,text,boolean), public.set_user(uuid,text,text,boolean) to authenticated;
+  public.post_move(uuid,text,text,numeric,text,text,text,text,text,text,text,boolean,date),
+  public.correct_move(uuid,uuid,text,uuid,text,numeric,text,text,text,text,text,text,text,boolean,date), public.set_user(uuid,text,text,boolean) to authenticated;

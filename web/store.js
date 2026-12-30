@@ -47,7 +47,7 @@ class TrialStore {
     const it = this.list.find(i => i.sku === o.sku), mid = it.balance - (o.dir === 'IN' ? o.qty : -o.qty), bal = next ? mid + (next.dir === 'IN' ? next.qty : -next.qty) : mid;
     if (next?.dir === 'IN' && !next.again && sameLot(await this.card(o.sku), next.lot, next.lot_month, of)) throw Error('DUP_LOT');
     if (bal < 0 && bal < it.balance) throw Error('NOT_ENOUGH');
-    const rows = [this.row({ id, sku: o.sku, dir: o.dir === 'IN' ? 'OUT' : 'IN', qty: o.qty, balance_after: mid, doc_no: o.doc_no, lot: o.lot, lot_month: o.lot_month, car_no: o.car_no, shift: o.shift, reason, reverses: of })];
+    const rows = [this.row({ id, sku: o.sku, dir: o.dir === 'IN' ? 'OUT' : 'IN', qty: o.qty, balance_after: mid, doc_no: o.doc_no, lot: o.lot, lot_month: o.lot_month, car_no: o.car_no, shift: o.shift, made_on: o.made_on, reason, reverses: of })];
     if (next) rows.push(this.row({ ...next, sku: o.sku, balance_after: bal, reason, corrects: of }));
     return this.add(it, bal, rows);
   }
@@ -93,12 +93,11 @@ class CloudStore {
     return pairs(l, olds);
   }
   receipts(from) { return this.every('', q => q.gte('move_date', from)); }
-  args(m) { return { p_dir: m.dir, p_qty: m.qty, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_approved: m.approved_by || '', p_month: m.lot_month || '', p_again: !!m.again }; }
+  args(m) { return { p_dir: m.dir, p_qty: m.qty, p_doc: m.doc_no || '', p_lot: m.lot || '', p_car: m.car_no || '', p_shift: m.shift || '', p_note: m.note || '', p_approved: m.approved_by || '', p_month: m.lot_month || '', p_again: !!m.again, ...(m.made_on && { p_made: m.made_on }) }; }
   correct({ id, of, reason, next }) { return this.ask(this.db.rpc('correct_move', { p_id: id, p_of: of, p_reason: reason, ...(next && { p_new: next.id, ...this.args(next) }) })); }
   recent() { return this.ask(this.db.from('moves').select('*').order('seq', { ascending: false }).limit(300)); }
   post(m) { return this.ask(this.db.rpc('post_move', { p_id: m.id, p_sku: m.sku, ...this.args(m) })); }
   link(code, sku) { return this.ask(this.db.rpc('link_barcode', { p_code: code, p_sku: sku })); }
   users() { return this.ask(this.db.from('profiles').select('*').order('created_at')); }
-  approvers() { return this.ask(this.db.rpc('approvers')); }
   setUser(u) { return this.ask(this.db.rpc('set_user', { p_id: u.id, p_name: u.name, p_role: u.role, p_active: u.active })); }
 }

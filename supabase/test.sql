@@ -57,6 +57,14 @@ select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(11),'x')$
 select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',300,p_lot=>'7',p_month=>to_char(now() at time zone 'Asia/Yangon','YYYY-MM'))$$,'DUP_LOT');
 select pg_temp.t('a corrected entry can be corrected again', balance_after=130) from correct_move(gen_random_uuid(),pg_temp.u(12),'x',gen_random_uuid(),'IN',280,p_lot=>'9');
 select pg_temp.t('issue corrected', balance_after=30 and doc_no='G2') from correct_move(gen_random_uuid(),pg_temp.u(4),'x',gen_random_uuid(),'OUT',600,p_doc=>'G2');
+select pg_temp.t('production date saved', made_on='2020-01-05') from post_move(pg_temp.u(21),'T2','OUT',1,p_made=>'2020-01-05');
+select pg_temp.fails($$select post_move(gen_random_uuid(),'T2','OUT',1,p_made=>current_date+2)$$,'BAD_MADE');
+select pg_temp.t('production date corrected', made_on='2020-01-06') from correct_move(pg_temp.u(22),pg_temp.u(21),'x',pg_temp.u(23),'OUT',1,p_made=>'2020-01-06');
+select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(23),'x',gen_random_uuid(),'OUT',1,p_made=>current_date+2)$$,'BAD_MADE');
+select pg_temp.t('reversal keeps the date', made_on='2020-01-05') from moves where id=pg_temp.u(22);
+select pg_temp.t('cancelled, stock back', balance_after=30) from correct_move(gen_random_uuid(),pg_temp.u(23),'x');
+select pg_temp.t('not for a receive', made_on is null) from post_move(pg_temp.u(24),'T2','IN',1,p_lot=>'77',p_made=>'2020-01-05');
+select pg_temp.t('put back', balance_after=30) from correct_move(gen_random_uuid(),pg_temp.u(24),'x');
 set app.uid='00000000-0000-0000-0000-00000000000c';
 select pg_temp.fails($$select correct_move(gen_random_uuid(),pg_temp.u(2),'x',gen_random_uuid(),'IN',310,p_lot=>'1')$$,'NOT_YOURS');
 select pg_temp.fails($$select lot_in('1','1')$$,'permission denied'); select pg_temp.fails($$select check_entry('T2','IN',1,'','',false,null)$$,'permission denied');
