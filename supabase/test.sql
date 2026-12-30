@@ -15,6 +15,9 @@ begin execute q; return 'FAIL no error: '||want; exception when others then
 set role authenticated; set app.uid='00000000-0000-0000-0000-00000000000c';
 select case when count(*)=0 then 'ok   inactive user sees nothing' else 'FAIL inactive sees items' end from items;
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','IN',5)$$,'NOT_ALLOWED');
+set app.uid='00000000-0000-0000-0000-00000000000a';
+select set_user('00000000-0000-0000-0000-00000000000b','b','manager',true);
+select pg_temp.fails($$select set_user('00000000-0000-0000-0000-00000000000b','b','boss',true)$$,'profiles_role_check');
 set app.uid='00000000-0000-0000-0000-00000000000b';
 select pg_temp.fails($$update items set balance=999$$,'permission denied');
 select pg_temp.fails($$insert into moves(id,sku,dir,qty,balance_after) values (gen_random_uuid(),'T1','IN',1,1)$$,'permission denied');
@@ -23,6 +26,8 @@ select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','OUT',101)$$,'NOT
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','OUT',-5)$$,'BAD_QTY');
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1','OUT',1.5)$$,'BAD_QTY');
 select 'out '||balance_after from post_move('11111111-1111-1111-1111-111111111111','T1','OUT',30);
+select case approved_by when 'Boss' then 'ok   approver kept' else 'FAIL approver' end from post_move('22222222-2222-2222-2222-222222222222','T1','OUT',1,p_approved=>' Boss ');
+select 'back '||balance_after from post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'22222222-2222-2222-2222-222222222222');
 select 'retry '||balance_after from post_move('11111111-1111-1111-1111-111111111111','T1','OUT',30);
 select 'reverse '||dir||' '||balance_after from post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'11111111-1111-1111-1111-111111111111');
 select pg_temp.fails($$select post_move(gen_random_uuid(),'T1',null,null,p_reverses=>'11111111-1111-1111-1111-111111111111')$$,'ALREADY_REVERSED');

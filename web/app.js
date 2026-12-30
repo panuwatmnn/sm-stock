@@ -21,7 +21,7 @@ const none = `<li><p>${two('No products found', 'ไม่พบสินค้�
 
 function setDir(d) {                                // null = not chosen yet: the worker must choose every time
   dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('move').dataset.way = d || '';
-  $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT';
+  $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = $('l-boss').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT';
   if (d && cur) {
     unit(); const std = U.size > 0; $('l-pal').hidden = !std; $('t-many').innerHTML = two('Pallets', 'กี่พาเลท?', 'ပါလက် အရေအတွက်'); const q1 = fmt(U.size), lot = U.name === 'Lot'; $('t-pal').innerHTML = two(`1 ${U.name} = ${q1} pcs.`, `1 ${lot ? 'Lot' : 'พาเลท'} = ${q1} ชิ้น`, `1 ${lot ? 'Lot' : 'ပါလက်'} = ${q1} ခု`);
     if (!std) { oddOpen(true); $('pal').value = ''; } else if (!int('loose')) { oddOpen(false); if (d === 'IN' || !$('pal').value) $('pal').value = 1; } else if (d === 'IN') $('pal').value = '';
@@ -118,7 +118,7 @@ const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>pcs.<i clas
 async function drawCard() {
   const sku = cur.sku; let r; try { r = await store.card(sku); } catch (e) { $('err').innerHTML = say(why(e)); return; }
   if (cur?.sku !== sku) return; cardRows = r; armed = null; const undone = new Set(r.map(m => m.reverses).filter(Boolean));
-  $('card').innerHTML = r.map(m => `<tr><td>${when(m)}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([m.reverses && flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း'), m.doc_no, m.lot && 'Lot ' + m.lot, m.car_no, m.shift, m.note, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ` (${flat('Reversed', 'ทำรายการกลับแล้ว', 'ပြန်ဖျက်ပြီး')})` : m.source === 'app' && !m.reverses ? ` <button data-undo="${esc(m.id)}">${two('Reverse', 'ทำรายการกลับ', 'ပြန်ဖျက်ရန်')}</button>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>${two('Opening', 'ยอดยกมา', 'စဖွင့်လက်ကျန်')}</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
+  $('card').innerHTML = r.map(m => `<tr><td>${when(m)}</td><td class="IN">${m.dir === 'IN' ? fmt(m.qty) : ''}</td><td class="OUT">${m.dir === 'OUT' ? fmt(m.qty) : ''}</td><td><b>${fmt(m.balance_after)}</b></td><td>${esc([m.reverses && flat('Reversal', 'รายการกลับ', 'ပြန်ဖျက်စာရင်း'), m.doc_no, m.lot && 'Lot ' + m.lot, m.car_no, m.shift, m.note, m.approved_by && 'Approved by ' + m.approved_by, m.by_name].filter(Boolean).join(' · '))}${undone.has(m.id) ? ` (${flat('Reversed', 'ทำรายการกลับแล้ว', 'ပြန်ဖျက်ပြီး')})` : m.source === 'app' && !m.reverses ? ` <button data-undo="${esc(m.id)}">${two('Reverse', 'ทำรายการกลับ', 'ပြန်ဖျက်ရန်')}</button>` : ''}</td></tr>`).join('') + (r.length < 1000 ? `<tr><td>${two('Opening', 'ยอดยกมา', 'စဖွင့်လက်ကျန်')}</td><td></td><td></td><td><b>${fmt(cur.opening)}</b></td><td></td></tr>` : '');
 }
 async function post(m) {
   const row = await store.post(m), it = items.find(i => i.sku === m.sku); it.balance = Number(row.balance_after); return row;
@@ -202,7 +202,7 @@ function pdf() {
   save('sm-qr-labels.pdf', d.output('blob'));
 }
 async function drawUsers() {
-  try { $('users').innerHTML = (await store.users()).map(u => `<li class="user" data-id="${esc(u.id)}"><label>${esc(u.email)}<input value="${esc(u.name)}" aria-label="Name"></label><label>${two('Role', 'สิทธิ์', 'ခွင့်ပြုချက်')}<select><option value="off">Off · ปิด · ပိတ်</option><option value="staff" ${u.active && u.role === 'staff' ? 'selected' : ''}>Staff · พนักงาน · ဝန်ထမ်း</option><option value="admin" ${u.active && u.role === 'admin' ? 'selected' : ''}>Admin · แอดมิน · အက်ဒမင်</option></select></label><button>${two('Save', 'บันทึก', 'သိမ်းရန်')}</button></li>`).join(''); } catch (e) { toast(why(e)); }
+  try { $('users').innerHTML = (await store.users()).map(u => `<li class="user" data-id="${esc(u.id)}"><label>${esc(u.email)}<input value="${esc(u.name)}" aria-label="Name"></label><label>${two('Role', 'สิทธิ์', 'ခွင့်ပြုချက်')}<select><option value="off">Off · ปิด · ပိတ်</option>${[['staff', 'Storekeeper · พนักงานสโตร์ · စတိုထိန်း'], ['manager', 'Manager · ผู้จัดการ · မန်နေဂျာ'], ['admin', 'Store Admin · แอดมินสโตร์ · စတိုအက်ဒမင်']].map(([r, t]) => `<option value="${r}" ${u.active && u.role === r ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button>${two('Save', 'บันทึก', 'သိမ်းရန်')}</button></li>`).join(''); } catch (e) { toast(why(e)); }
 }
 
 // Events
@@ -220,13 +220,13 @@ async function undo(b) {
 }
 $('move').onsubmit = e => {                          // first show what will be saved, in full
   e.preventDefault(); calc(); if (!dir || $('save').disabled || !$('sure').hidden) return; const n = qty(), w = dir === 'IN' ? 'รับเข้า' : 'จ่ายออก'; $('err').textContent = '';
-  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = $('lot').value.trim() && `Lot ${$('lot').value.trim()}`; $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်');
+  const en = dir === 'IN' ? 'Receive' : 'Issue'; const my = dir === 'IN' ? 'အဝင်' : 'အထွက်'; $('s-dir').innerHTML = two(en, w, my); $('s-qty').textContent = `${fmt(n)} pcs.`; $('s-how').textContent = how(); $('s-lot').textContent = [$('lot').value.trim() && `Lot ${$('lot').value.trim()}`, dir === 'OUT' && $('boss').value.trim() && `Approved by ${$('boss').value.trim()}`].filter(Boolean).join(' · '); $('s-twice').innerHTML = twice(); $('s-bal').innerHTML = change(); $('yes').innerHTML = two('Confirm ' + en, 'ยืนยัน' + w, my + ' အတည်ပြုရန်');
   $('entry').hidden = true; $('sure').hidden = false; $('sure').focus({ preventScroll: true }); $('item').scrollTop = 0;                          // not on the button: a stray Enter must not save
 };
 $('edit').onclick = () => { $('sure').hidden = true; $('entry').hidden = false; };
 $('yes').onclick = async () => {
   const n = qty(), d = dir; $('yes').disabled = true; $('err').textContent = '';
-  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), shift: v('shift'), note: v('note') };
+  const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), approved_by: v('boss'), shift: v('shift'), note: v('note') };
   const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
   try { await post({ id: pending.id, ...body }); const next = single(), shift = $('shift').value; $('move').reset(); bal(); $('sure').hidden = true; const got = `${body.lot ? `Lot ${body.lot} · ` : ''}${fmt(n)}`; toast(d === 'IN' ? [`Received ${got} pcs.`, `รับเข้า ${got} ชิ้นแล้ว`, `${got} ခု လက်ခံပြီးပါပြီ`] : [`Issued ${got} pcs.`, `จ่ายออก ${got} ชิ้นแล้ว`, `${got} ခု ထုတ်ပေးပြီးပါပြီ`]); $('item').scrollTop = 0; await drawCard(); if (!cur) return; setDir(next ? 'IN' : null); if (next) $('shift').value = shift; if (next) $('lot').focus({ preventScroll: true }); }
   catch (x) { $('err').innerHTML = say(why(x)); try { await fresh(); bal(); } catch {} calc(); $('s-bal').innerHTML = change(); }
@@ -251,7 +251,7 @@ const FLOW = [
   ['OUT', ['Issue', 'จ่ายออก', 'အထွက်'], [
     ['doc', ['Get the GIN / STN', 'รับเอกสาร GIN / STN', 'GIN / STN စာရွက် ယူပါ'], ['Pick the product it names', 'หยิบสินค้าให้ตรงกับเอกสาร', 'စာရွက်ပါ ပစ္စည်းကို ယူပါ']], SCAN,
     ['out', ['Tap Issue (−)', 'กด Issue (−)', 'Issue (−) ကို နှိပ်ပါ'], ['The red button', 'ปุ่มสีแดง', 'အနီရောင် ခလုတ်']],
-    ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Add loose pieces, GIN / STN No. and Vehicle No.', 'ใส่เศษ เลขที่เอกสาร และทะเบียนรถ', 'အပို၊ စာရွက်အမှတ်နှင့် ယာဉ်အမှတ် ထည့်ပါ']],
+    ['type', ['Enter the pallets', 'ใส่จำนวนพาเลท', 'ပါလက် အရေအတွက် ထည့်ပါ'], ['Then GIN / STN No., Vehicle No. and who approved it', 'แล้วใส่เลขที่เอกสาร ทะเบียนรถ และหัวหน้าผู้อนุมัติ', 'ပြီးလျှင် စာရွက်အမှတ်၊ ယာဉ်အမှတ်နှင့် ခွင့်ပြုသူ ထည့်ပါ']],
     ['check', ['Review, then Confirm', 'ตรวจสอบ แล้วกดยืนยัน', 'စစ်ဆေးပြီး အတည်ပြုပါ'], ['The stock goes down', 'ยอดในคลังลดลง', 'လက်ကျန် လျော့သွားမည်']]]],
   ['FIX', ['Entered it wrong?', 'บันทึกผิด?', 'မှားထည့်မိပါသလား?'], [
     ['scan', ['Open the product', 'เปิดสินค้านั้น', 'ပစ္စည်းကို ဖွင့်ပါ'], ['Scan it again or search', 'สแกนอีกครั้งหรือค้นหา', 'ပြန်စကန်ဖတ်ပါ သို့မဟုတ် ရှာပါ']],
@@ -272,8 +272,8 @@ device.addEventListener('change', drawTheme); drawTheme();
 $('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
-$('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
-$('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'admin' ? 'admin' : 'staff', active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
+$('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'approved_by', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
+$('users').onclick = async e => { const li = e.target.closest('button')?.closest('li'); if (!li) return; const r = li.querySelector('select').value; try { await store.setUser({ id: li.dataset.id, name: li.querySelector('input').value.trim(), role: r === 'off' ? 'staff' : r, active: r !== 'off' }); toast(['Saved', 'บันทึกแล้ว', 'သိမ်းပြီးပါပြီ']); } catch (x) { toast(why(x)); } };
 $('login').onsubmit = async e => { e.preventDefault(); try { await store.login($('email').value, $('password').value); $('password').value = ''; boot(); } catch (x) { toast(why(x)); } };
 $('github').onclick = () => store.github().catch(x => toast(why(x)));
 const out = async () => { await store.logout(); location.reload(); }; $('logout1').onclick = out; $('who').onclick = out;

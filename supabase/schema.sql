@@ -2,7 +2,7 @@
 create table public.profiles (
   id uuid primary key references auth.users on delete cascade,
   email text, name text not null default '',
-  role text not null default 'staff' check (role in ('staff','admin')),
+  role text not null default 'staff' check (role in ('staff','manager','admin')),  -- Storekeeper, Manager, Store Admin (only admin manages users)
   active boolean not null default false,          -- nobody sees stock until an admin turns this on
   created_at timestamptz not null default now()
 );
@@ -16,7 +16,7 @@ create table public.moves (
   sku text not null references public.items, dir text not null check (dir in ('IN','OUT')),
   qty numeric not null, balance_after numeric not null, move_date date not null default current_date,
   doc_no text not null default '', lot text not null default '', car_no text not null default '',
-  shift text not null default '', note text not null default '',
+  shift text not null default '', note text not null default '', approved_by text not null default '',
   reverses uuid unique references public.moves,   -- unique: an entry can be reversed only once
   source text not null default 'app' check (source in ('app','excel')),
   created_by uuid references auth.users, by_name text not null default '', created_at timestamptz not null default now(),
@@ -40,7 +40,7 @@ $$ select exists (select 1 from public.profiles where id = auth.uid() and active
 
 -- The only way to change stock. Locks the item, so two phones cannot take the same pallet.
 create function public.post_move(p_id uuid, p_sku text, p_dir text, p_qty numeric, p_doc text default '', p_lot text default '',
-  p_car text default '', p_shift text default '', p_note text default '', p_reverses uuid default null)
+  p_car text default '', p_shift text default '', p_note text default '', p_reverses uuid default null, p_approved text default '')
 returns public.moves language plpgsql security definer set search_path = '' as $$
 declare it public.items; mv public.moves; org public.moves; bal numeric;
 begin
@@ -60,9 +60,9 @@ begin
   bal := it.balance + case p_dir when 'IN' then p_qty else -p_qty end;
   if p_dir = 'OUT' and bal < 0 then raise exception 'NOT_ENOUGH'; end if;
   update public.items set balance = bal where sku = p_sku;
-  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, car_no, shift, note, reverses, created_by, by_name)
+  insert into public.moves (id, sku, dir, qty, balance_after, move_date, doc_no, lot, car_no, shift, note, approved_by, reverses, created_by, by_name)
   values (p_id, p_sku, p_dir, p_qty, bal, (now() at time zone 'Asia/Yangon')::date, coalesce(p_doc,''), coalesce(p_lot,''),
-    coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''), p_reverses, auth.uid(),
+    coalesce(p_car,''), coalesce(p_shift,''), coalesce(p_note,''), left(trim(coalesce(p_approved,'')), 80), p_reverses, auth.uid(),
     (select name from public.profiles where id = auth.uid()))
   returning * into mv;
   return mv;
@@ -96,4 +96,4 @@ revoke all on public.profiles, public.items, public.moves, public.barcodes from 
 grant select on public.profiles, public.items, public.moves, public.barcodes to authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.is_active(), public.is_admin(), public.link_barcode(text,text),
-  public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid), public.set_user(uuid,text,text,boolean) to authenticated;
+  public.post_move(uuid,text,text,numeric,text,text,text,text,text,uuid,text), public.set_user(uuid,text,text,boolean) to authenticated;
