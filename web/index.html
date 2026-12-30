@@ -44,7 +44,7 @@
 <dialog id="item"><div class="head"><h2 id="i-name"></h2><button id="i-close" aria-label="ปิด">ปิด</button></div>
 <p id="i-sub"></p><p id="i-bal"></p>
 <form id="move"><p id="ask">รับเข้าหรือจ่ายออก?</p><div class="seg" role="group" aria-label="ประเภทรายการ"><button type="button" data-dir="IN">รับเข้า<small>ของเข้าคลัง (+)</small></button><button type="button" data-dir="OUT">จ่ายออก<small>ของออกจากคลัง (−)</small></button></div>
-<div id="entry" hidden><div id="l-pal"><label for="pal">กี่พาเลท?</label><div class="step"><button type="button" id="less" aria-label="ลด 1 พาเลท">−</button><input id="pal" inputmode="numeric" autocomplete="off"><button type="button" id="more" aria-label="เพิ่ม 1 พาเลท">+</button></div><small id="t-pal"></small></div>
+<div id="entry" hidden><div id="l-pal"><label for="pal" id="t-many"></label><div class="step"><button type="button" id="less" aria-label="ลด 1 พาเลท">−</button><input id="pal" inputmode="numeric" autocomplete="off"><button type="button" id="more" aria-label="เพิ่ม 1 พาเลท">+</button></div><small id="t-pal"></small></div>
 <button type="button" id="odd">มีเศษไม่เต็มพาเลท</button><label id="l-loose"><span id="t-loose"></span><input id="loose" inputmode="numeric" autocomplete="off"></label>
 <p id="calc" aria-live="polite"></p>
 <div class="row" id="more-info"><label id="l-doc">เลขที่ GIN / STN<input id="doc" autocomplete="off"></label><label id="l-car">ทะเบียนรถ<input id="car" autocomplete="off"></label><label id="l-shift">กะ<select id="shift"><option value="">ไม่ระบุ</option><option>DAY SHIFT</option><option>NIGHT SHIFT</option></select></label><label id="l-lot">Lot<input id="lot" autocomplete="off"></label></div>

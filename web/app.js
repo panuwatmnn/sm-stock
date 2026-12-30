@@ -14,8 +14,11 @@ const none = '<li><p>ไม่พบสินค้า</p></li>';
 function setDir(d) {                                // null = not chosen yet: the worker must choose every time
   dir = d; pending = null; all('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === d)); $('move').dataset.way = d || '';
   $('ask').hidden = !!d; $('entry').hidden = !d; $('sure').hidden = true; $('l-doc').hidden = $('l-car').hidden = d === 'IN'; $('l-shift').hidden = d === 'OUT';
-  if (d && cur?.pack_size > 0) { if (!int('loose')) { oddOpen(false); if (d === 'IN' || !$('pal').value) $('pal').value = 1; } else if (d === 'IN') $('pal').value = ''; }   // one card = one pallet
-  $('odd').textContent = d === 'IN' ? 'พาเลทนี้ไม่เต็ม' : 'มีเศษไม่เต็มพาเลท';
+  if (d && cur) {
+    unit(); const std = U.size > 0; $('l-pal').hidden = !std; $('t-many').textContent = `กี่${U.name === 'Lot' ? ' Lot' : 'พาเลท'}?`; $('t-pal').textContent = `1 ${U.name} = ${fmt(U.size)} ชิ้น`;
+    if (!std) { oddOpen(true); $('pal').value = ''; } else if (!int('loose')) { oddOpen(false); if (d === 'IN' || !$('pal').value) $('pal').value = 1; } else if (d === 'IN') $('pal').value = '';
+    $('t-loose').textContent = d === 'IN' || !std ? `${d === 'IN' ? 'Lot นี้' : ''}กี่ชิ้น?` : 'เศษ (นับเป็นชิ้น)'; $('odd').textContent = d === 'IN' ? `จำนวนไม่ใช่ ${fmt(U.size)}` : `มีเศษไม่เต็ม ${U.name}`;
+  }
   calc();
 }
 function show(v) {
@@ -48,24 +51,32 @@ async function drawLog() {
 const when = m => { const [y, mo, d] = m.move_date.split('-'); const t = m.source === 'app' && m.created_at ? ' ' + new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; return `${d}/${mo}/${y}${t}`; };
 
 const int = i => { const v = $(i).value.replace(/[,\s]/g, ''); return v === '' ? 0 : /^\d+$/.test(v) ? Number(v) : NaN; };
-const qty = () => cur ? (cur.pack_size > 0 ? int('pal') * cur.pack_size : 0) + int('loose') : 0;
-const how = () => [cur.pack_size > 0 && int('pal') && `${fmt(int('pal'))} พาเลท × ${fmt(cur.pack_size)}`, int('loose') && (cur.pack_size > 0 ? `เศษ ${fmt(int('loose'))}` : `${fmt(int('loose'))} ชิ้น`)].filter(Boolean).join(' + ');
+let U = { size: 0, name: '' };
+const lotCount = l => { const r = String(l || '').trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/); return r ? (r[2] ? r[2] - r[1] + 1 : 1) : 0; };
+function unit() {                                   // Food Can: a Lot is a pallet. Others: a Lot is smaller, so learn its size from past receipts
+  U = { size: cur.pack_size > 0 ? cur.pack_size : 0, name: 'พาเลท' }; if (cur.category === 'Food Can') return;
+  const c = {}; let all = 0; const undone = new Set(cardRows.map(m => m.reverses).filter(Boolean));
+  for (const m of cardRows) if (m.dir === 'IN' && m.qty > 0 && !m.reverses && !undone.has(m.id)) { const n = lotCount(m.lot), q = m.qty / n; if (n) all++; if (n && Number.isInteger(q)) c[q] = (c[q] || 0) + 1; }
+  const best = Object.entries(c).sort((x, y) => y[1] - x[1])[0];
+  if (best && best[1] >= all / 2) U = { size: Number(best[0]), name: 'Lot' }; else if (dir === 'IN') U = { size: 0, name: 'Lot' };
+}
+const qty = () => cur ? (U.size ? int('pal') * U.size : 0) + int('loose') : 0;
+const how = () => [U.size && int('pal') && `${fmt(int('pal'))} ${U.name} × ${fmt(U.size)}`, int('loose') && (U.size && !single() ? `เศษ ${fmt(int('loose'))}` : `${fmt(int('loose'))} ชิ้น`)].filter(Boolean).join(' + ');
 const left = () => Number(cur.balance) + (dir === 'IN' ? 1 : -1) * qty();
-const single = () => dir === 'IN' && cur?.pack_size > 0;                                     // receiving goes one pallet = one Lot at a time
+const single = () => dir === 'IN';                  // receiving goes one Lot at a time
 const twice = () => { const l = $('lot').value.trim(), m = single() && l && cardRows.find(m => m.dir === 'IN' && m.qty > 0 && !m.reverses && !cardRows.some(x => x.reverses === m.id) && m.move_date.slice(0, 7) === today().slice(0, 7) && holds(m.lot, l)); return m ? `Lot ${l} รับเข้าไปแล้วเมื่อ ${when(m)}` : ''; };
 const holds = (list, l) => String(list || '').split(/[,\s]+/).some(p => { const r = p.match(/^(\d+)-(\d+)$/); return r && /^\d+$/.test(l) ? +l >= +r[1] && +l <= +r[2] : p === l || /^\d+$/.test(p) && /^\d+$/.test(l) && +p === +l; });
 function calc() {
-  if (!cur || !dir) return; $('lots').textContent = twice(); const n = qty(), std = cur.pack_size > 0;
-  const bad = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : std && int('pal') > 99 ? 'ช่องนี้ใส่จำนวนพาเลท ไม่ใช่จำนวนชิ้น' : std && int('loose') >= cur.pack_size ? `เศษต้องน้อยกว่า 1 พาเลท (${fmt(cur.pack_size)} ชิ้น)` : !(n > 0) ? 'ใส่จำนวน' : single() && int('pal') && !$('lot').value.trim() ? 'ใส่เลข Lot' : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? 'ใส่ทีละ 1 Lot' : left() < 0 && dir === 'OUT' ? `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น` : '';
+  if (!cur || !dir) return; $('lots').textContent = twice(); const n = qty(), std = U.size > 0;
+  const bad = Number.isNaN(n) ? 'ใส่จำนวนเป็นตัวเลขเต็ม' : std && int('pal') > (U.name === 'Lot' ? 999 : 99) ? `ช่องนี้ใส่จำนวน${U.name === 'Lot' ? ' Lot' : 'พาเลท'} ไม่ใช่จำนวนชิ้น` : std && int('loose') >= U.size && (dir === 'OUT' || cur.category === 'Food Can') ? `เศษต้องน้อยกว่า 1 ${U.name} (${fmt(U.size)} ชิ้น)` : !(n > 0) ? 'ใส่จำนวน' : single() && int('pal') && !$('lot').value.trim() ? 'ใส่เลข Lot' : single() && int('pal') && /^\d+\s*[-,]\s*\d+/.test($('lot').value.trim()) ? 'ใส่ทีละ 1 Lot' : left() < 0 && dir === 'OUT' ? `ยอดไม่พอ มีอยู่ ${fmt(cur.balance)} ชิ้น` : '';
   $('calc').innerHTML = bad ? esc(bad) : `= ${fmt(n)} ชิ้น`; $('calc').className = bad ? 'bad' : ''; $('save').disabled = !!bad; if (bad) $('sure').hidden = true, $('entry').hidden = false;
 }
 const oddOpen = o => { $('odd').hidden = o; $('l-loose').hidden = !o; };
 async function openItem(sku) {
   cur = items.find(i => i.sku === sku); if (!cur) return; stop(); pending = null; $('move').reset(); $('err').textContent = '';
   $('i-name').textContent = cur.description; $('i-sub').textContent = [cur.sku, cur.type_size, cur.customer].filter(Boolean).join(' · ');
-  const std = cur.pack_size > 0; $('l-pal').hidden = !std; $('t-pal').textContent = `1 พาเลท = ${fmt(cur.pack_size)} ชิ้น`; $('t-loose').textContent = std ? 'เศษ (นับเป็นชิ้น)' : 'กี่ชิ้น?'; oddOpen(!std);
   const q = qrcode(0, 'M'); q.addData(cur.sku); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-  bal(); setDir(null); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard();
+  cardRows = []; bal(); setDir(null); const ways = all('#move [data-dir]'); ways.forEach(b => b.disabled = true); $('card').innerHTML = ''; if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0; await drawCard(); if (cur?.sku === sku) ways.forEach(b => b.disabled = false);
 }
 const bal = () => $('i-bal').innerHTML = `${fmt(cur.balance)} <small>ชิ้นคงเหลือ</small>`;
 async function drawCard() {
@@ -181,14 +192,14 @@ $('yes').onclick = async () => {
   const n = qty(), d = dir; $('yes').disabled = true; $('err').textContent = '';
   const v = i => $(i).closest('label').hidden ? '' : $(i).value.trim(), body = { sku: cur.sku, dir, qty: n, doc_no: v('doc'), lot: v('lot'), car_no: v('car'), shift: v('shift'), note: v('note') };
   const same = JSON.stringify(body); if (pending?.same !== same) pending = { same, id: newId() };   // same id on a retry, so it cannot count twice
-  try { await post({ id: pending.id, ...body }); const next = single(), shift = $('shift').value; $('move').reset(); bal(); oddOpen(!(cur.pack_size > 0)); setDir(next ? 'IN' : null); if (next) $('shift').value = shift; toast(`${d === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${body.lot ? `Lot ${body.lot} · ` : ''}${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); if (next && $('item').open) $('lot').focus({ preventScroll: true }); }
+  try { await post({ id: pending.id, ...body }); const next = single(), shift = $('shift').value; $('move').reset(); bal(); $('sure').hidden = true; toast(`${d === 'IN' ? 'รับเข้า' : 'จ่ายออก'} ${body.lot ? `Lot ${body.lot} · ` : ''}${fmt(n)} ชิ้นแล้ว`); $('item').scrollTop = 0; await drawCard(); if (!cur) return; setDir(next ? 'IN' : null); if (next) $('shift').value = shift; if (next) $('lot').focus({ preventScroll: true }); }
   catch (x) { $('err').textContent = why(x); try { await fresh(); bal(); } catch {} calc(); $('s-bal').textContent = `คงเหลือ ${fmt(cur.balance)} → ${fmt(left())} ชิ้น`; }
   finally { $('yes').disabled = false; }
 };
 const bump = k => () => { const n = int('pal') || 0; $('pal').value = Math.max(0, n + k); calc(); }; $('less').onclick = bump(-1); $('more').onclick = bump(1);
 $('odd').onclick = () => { oddOpen(true); if (single()) $('pal').value = ''; calc(); $('loose').focus(); };
 $('move').oninput = calc; $('open').onclick = start; $('close').onclick = stop; $('find').oninput = drawHits;
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { cur = null; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; drawHits(); if (view !== 'scan') ({ items: drawStock, log: drawLog, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 $('csv').onclick = () => { const h = ['move_date', 'sku', 'dir', 'qty', 'balance_after', 'doc_no', 'lot', 'car_no', 'shift', 'note', 'by_name']; save(`sm-moves-${today()}.csv`, new Blob(['\ufeff' + [h, ...logRows.map(m => h.map(k => m[k]))].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); };
