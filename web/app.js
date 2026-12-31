@@ -42,7 +42,7 @@ function setDir(d) {                                // null = not chosen yet: th
   calc();
 }
 // Routing: #/scan #/stock #/history #/labels #/users #/item/<SKU>. After the #, so it works on any static host.
-const PAGES = { scan: ['scan', 'Scan In / Out'], count: ['stockcount', 'Stock Count'], sum: ['summary', 'Summary'], old: ['oldstock', 'Old Stock'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'], pass: ['password', 'Change Password'] };
+const PAGES = { scan: ['scan', 'Scan In / Out'], count: ['stockcount', 'Stock Count'], sum: ['summary', 'Summary'], month: ['monthly', 'Monthly Balance'], old: ['oldstock', 'Old Stock'], items: ['stock', 'Finished Goods Inventory'], log: ['history', 'Transaction History'], dup: ['duplicates', 'Duplicate Lots'], fix: ['corrections', 'Correction History'], flow: ['workflow', 'Workflow'], label: ['labels', 'QR Labels'], users: ['users', 'Users'], pass: ['password', 'Change Password'] };
 const here = () => { let [, page, sku] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []; try { sku = sku && decodeURIComponent(sku).toUpperCase(); } catch { sku = ''; } return page === 'item' ? { sku } : { v: Object.keys(PAGES).find(k => PAGES[k][0] === page) }; };
 function address(path, replace, spare = false) {    // spare = left behind by a closed item: the next page takes its place, so Back never repeats a page
   try { if (location.hash !== '#/' + path || replace) history[replace || history.state?.spare ? 'replaceState' : 'pushState']({ spare }, '', '#/' + path); } catch {}
@@ -62,7 +62,7 @@ function show(v, quiet) {
   if (!quiet) address(PAGES[v][0]); document.title = `${PAGES[v][1]} · Finished Goods Stock`;
   view = v; toCount = false; menu(false); stop(); all('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   all('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  ({ count: drawCount, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
+  ({ count: drawCount, month: drawMonth, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels, users: drawUsers })[v]?.(); scrollTo(0, 0);
 }
 const pallets = i => { const n = i.pack_size > 0 ? Math.floor(i.balance / i.pack_size) : 0, r = i.balance - n * i.pack_size; return n ? `${fmt(n)} pallet${n > 1 ? 's' : ''}${r ? ` + ${fmt(r)}` : ''}` : ''; };
 const sizeKey = i => String(i.type_size || '').toLowerCase().replace(/[\s.]/g, '').replace(/litres?$/, 'lit');      // "1 Lb. Round" and "1LB. Round" are one size
@@ -360,6 +360,24 @@ function warnOld() {                                // in the product itself, so
   $('i-old').innerHTML = l.length ? two(`Older than 2 months: ${q} pcs. Issue these first`, `ผลิตเกิน 2 เดือน ${q} ชิ้น ให้จ่ายของนี้ก่อน`, `၂ လကျော် ${q} ခု။ အရင် ထုတ်ပေးပါ`) + `<b>${esc(t)}</b>` : '';
 }
 // Summary: what came in and went out by day (by month when the dates cover more than 2 months), and the products that move most.
+// One month as in the workbook: opening, in, out, adjusted after a count, closing.
+let bcat = '', bAll = [], bRows = [], bTurn = 0; const BAL = ['opening', 'in', 'out', 'adjust', 'closing'];
+function monthly(rows, mon) {
+  const by = new Map(items.map(i => [i.sku, { i, opening: Number(i.opening), in: 0, out: 0, adjust: 0, closing: 0 }])); let first = today().slice(0, 7);
+  for (const m of real(rows)) { const o = by.get(m.sku), k = m.day.slice(0, 7), q = m.dir === 'IN' ? m.qty : -m.qty; if (k < first) first = k; if (!o || k > mon) continue; if (k < mon) o.opening += q; else if (m.count_id) o.adjust += q; else o[m.dir === 'IN' ? 'in' : 'out'] += m.qty; }
+  const l = [...by.values()]; for (const o of l) o.closing = o.opening + o.in - o.out + o.adjust; return { first, l };
+}
+const cells = o => BAL.map(k => `<span>${two(...COL[k][0])}<b class="${k === 'closing' ? 'end' : ''}">${k === 'adjust' ? gapText(o[k]) : fmt(o[k])}</b></span>`).join('');
+async function drawMonth(keep) {                    // keep = true: only the filters changed, nothing new to ask for
+  const turn = ++bTurn; if (keep !== true) { let l; try { [l] = await Promise.all([store.all(), fresh().catch(() => {})]); } catch (e) { return toast(why(e)); } if (turn !== bTurn) return; bAll = l; } const rows = bAll;
+  const now = today().slice(0, 7), mon = $('b-mon').value || now, { first, l } = monthly(rows, mon), list = []; for (let [y, m] = now.split('-').map(Number); ;) { const k = `${y}-${String(m).padStart(2, 0)}`; list.push(k); if (k <= first) break; if (!--m) { m = 12; y--; } }
+  $('b-mon').innerHTML = list.map(k => `<option value="${k}">${MONTHS[k.slice(5) - 1].slice(0, 3)} ${k.slice(0, 4)}</option>`).join(''); $('b-mon').value = mon;
+  $('b-cats').innerHTML = ['', ...new Set(items.map(i => i.category).filter(Boolean))].map(c => `<button data-bcat="${esc(c)}" aria-pressed="${c === bcat}">${c ? esc(c) : two('All', 'ทั้งหมด', 'အားလုံး')}</button>`).join('');
+  const hit = match($('b-find').value); bRows = l.filter(o => (!bcat || o.i.category === bcat) && hit(o.i) && BAL.some(k => o[k]));
+  $('b-sum').innerHTML = cells(Object.fromEntries(BAL.map(k => [k, bRows.reduce((a, o) => a + o[k], 0)])));
+  $('b-list').innerHTML = bRows.map(o => `<li><button data-sku="${esc(o.i.sku)}"><span><b>${esc(o.i.description)}</b><small>${esc([o.i.type_size, o.i.sku, o.i.customer].filter(Boolean).join(' · '))}</small><span class="cmp five">${cells(o)}</span></span></button></li>`).join('') || `<li><p>${two('No stock or movement in this month', 'ไม่มียอดหรือรายการในเดือนนี้', 'ဤလတွင် လက်ကျန် သို့မဟုတ် စာရင်း မရှိပါ')}</p></li>`;
+}
+$('b-mon').onchange = $('b-find').oninput = () => drawMonth(true); $('b-cats').onclick = e => { const b = e.target.closest('button'); if (b) { bcat = b.dataset.bcat; drawMonth(true); } };
 let sumTurn = 0; const sumSpan = () => span.sum || { from: today().slice(0, 8) + '01', to: today() };
 async function drawSum() {
   const turn = ++sumTurn; let rows; try { rows = await store.all(); } catch (e) { return toast(why(e)); } if (turn !== sumTurn) return;
@@ -488,13 +506,14 @@ const device = matchMedia('(prefers-color-scheme: dark)'), night = () => (docume
 function drawTheme() { const n = night(), b = $('theme'); b.classList.toggle('night', n); b.title = n ? 'Day mode · โหมดกลางวัน · နေ့မုဒ်' : 'Night mode · โหมดกลางคืน · ညမုဒ်'; b.setAttribute('aria-label', b.title); }
 $('theme').onclick = () => { const t = night() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} drawTheme(); };
 device.addEventListener('change', drawTheme); drawTheme();
-$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ count: drawCount, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels })[view]?.(); };
+$('i-close').onclick = () => $('item').close(); $('item').onclose = () => { if ($('item').open) return; cur = null; if ('sku' in here()) address(PAGES[view][0], true, true); document.title = `${PAGES[view][1]} · Finished Goods Stock`; drawHits(); if (view !== 'scan') ({ count: drawCount, month: drawMonth, sum: drawSum, old: drawOld, items: drawStock, log: drawLog, dup: drawDups, fix: drawFixes, label: drawLabels })[view]?.(); };
 $('k-close').onclick = () => $('link').close(); $('kq').oninput = () => $('k-hits').innerHTML = $('kq').value.trim() ? items.filter(match($('kq').value)).slice(0, 20).map(line).join('') || none : '';
 $('q').oninput = $('cust').onchange = $('size').onchange = $('instock').onchange = drawItems; $('lq').oninput = $('lstock').onchange = drawLabels; $('pdf').onclick = pdf;
 // Excel files: what is on the page now, all transactions, or one product's stock card. The library loads on first use.
 let excel; const loadExcel = () => excel ??= new Promise((yes, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload = () => yes(window.ExcelJS); s.onerror = () => { excel = null; s.remove(); no(Error('EXCEL')); }; document.head.append(s); });
 const day = d => new Date(d + 'T00:00:00Z');
 const COL = {
+  opening: [['Opening', 'ยอดยกมา', 'အစလက်ကျန်'], 13, '#,##0', 1], adjust: [['Adjusted', 'ปรับจากการนับ', 'ညှိမှု'], 13, '+#,##0;-#,##0;0', 1], closing: [['Closing', 'ยอดปิด', 'အဆုံးလက်ကျန်'], 13, '#,##0', 1],
   system: [['In the system', 'ยอดในระบบ', 'စနစ်ရှိ လက်ကျန်'], 15, '#,##0'], counted: [['Counted', 'นับได้', 'ရေတွက်ရရှိ'], 13, '#,##0'], gap: [['Difference', 'ต่าง', 'ကွာခြားချက်'], 13, '+#,##0;-#,##0;0'], adjusted: [['Adjusted by', 'ปรับยอดโดย', 'ညှိသူ'], 16],
   age: [['Days since production', 'อายุ (วัน)', 'ရက်ပေါင်း'], 16, '#,##0'], since: [['Production date', 'วันที่ผลิต', 'ထုတ်လုပ်သည့်ရက်'], 44], left: [['Pcs. left', 'เหลือ (ชิ้น)', 'ကျန် (ခု)'], 14, '#,##0', 1], period: [['Date', 'วันที่', 'ရက်စွဲ'], 14],
   date: [['Date', 'วันที่', 'ရက်စွဲ'], 12, 'dd/mm/yyyy'], product: [['Product', 'สินค้า', 'ကုန်ပစ္စည်း'], 38], sku: [['Code', 'รหัส', 'ကုဒ်'], 20], size: [['Size', 'ขนาด', 'အရွယ်အစား'], 24], customer: [['Customer', 'ลูกค้า', 'ဖောက်သည်'], 20], group: [['Group', 'กลุ่ม', 'အုပ်စု'], 13],
@@ -531,6 +550,7 @@ const EXPORT = {
     return book('Stock-Count', 'Stock Count', sub, ['date', 'product', 'sku', 'size', 'system', 'counted', 'gap', 'adjusted', 'note', 'by'], shownCounts().map(c => ({ date: day(c.count_date), product: by[c.sku]?.description, sku: c.sku, size: by[c.sku]?.type_size, system: +c.system, counted: +c.counted, gap: c.counted - c.system, adjusted: c.adjusted_by, note: c.note, by: c.by_name })));
   },
   async old() { await drawOld(); return book('Old-Stock', 'Old Stock', `Made before ${mY(cutoff(2))}`, ['product', 'sku', 'size', 'customer', 'lot', 'since', 'age', 'left'], olds.flatMap(({ i, l }) => l.map(x => ({ product: i.description, sku: i.sku, size: i.type_size, customer: i.customer, lot: x.lot, since: madeText(x)[0], age: age(x), left: x.left })))); },
+  async month() { await drawMonth(); const m = $('b-mon'); return book('Monthly-Balance-' + m.value, 'Monthly Balance', [m.selectedOptions[0].textContent, bcat, $('b-find').value.trim()].filter(Boolean).join(' · '), ['product', 'sku', 'size', 'customer', 'group', ...BAL], bRows.map(o => ({ product: o.i.description, sku: o.i.sku, size: o.i.type_size, customer: o.i.customer, group: o.i.category, ...Object.fromEntries(BAL.map(k => [k, o[k]])) }))); },
   async sum() { await drawSum(); return book('Summary', 'Summary', [mcat, spanText(sumSpan())].filter(Boolean).join(' · '), ['period', 'in', 'out'], sumRows.map(([k, o]) => ({ period: mY(k), in: o.IN, out: o.OUT }))); },
   async card() { const i = cur, l = await store.every(i.sku); return book(`Stock-Card-${i.sku}`, 'Stock Card', [i.description, i.sku, i.type_size, i.customer].filter(Boolean).join(' · '), ['date', 'in', 'out', 'after', 'made', 'lot', 'lotm', 'doc', 'car', 'shift', 'note', 'by'], [{ after: +i.opening, note: 'Opening' }, ...l.map(m => moveRow(m))]); },
 };
